@@ -1,0 +1,4580 @@
+{
+ "reading": {
+  "n": 34,
+  "accuracy": 1.0,
+  "by_language": {
+   "en": {
+    "correct": 17,
+    "n": 17,
+    "accuracy": 1.0
+   },
+   "hinglish": {
+    "correct": 11,
+    "n": 11,
+    "accuracy": 1.0
+   },
+   "hi": {
+    "correct": 3,
+    "n": 3,
+    "accuracy": 1.0
+   },
+   "code-mixed": {
+    "correct": 3,
+    "n": 3,
+    "accuracy": 1.0
+   }
+  },
+  "failures": [],
+  "rows": [
+   {
+    "utterance": "50",
+    "expected": "50",
+    "got": "50",
+    "ok": true,
+    "language": "en",
+    "phenomenon": "plain"
+   },
+   {
+    "utterance": "fifty rupees",
+    "expected": "50",
+    "got": "50",
+    "ok": true,
+    "language": "en",
+    "phenomenon": "plain"
+   },
+   {
+    "utterance": "it's 3/4",
+    "expected": "3/4",
+    "got": "3/4",
+    "ok": true,
+    "language": "en",
+    "phenomenon": "plain"
+   },
+   {
+    "utterance": "three fourths",
+    "expected": "3/4",
+    "got": "3/4",
+    "ok": true,
+    "language": "en",
+    "phenomenon": "fraction words"
+   },
+   {
+    "utterance": "three by four",
+    "expected": "3/4",
+    "got": "3/4",
+    "ok": true,
+    "language": "en",
+    "phenomenon": "fraction words"
+   },
+   {
+    "utterance": "two hundred and fifty",
+    "expected": "250",
+    "got": "250",
+    "ok": true,
+    "language": "en",
+    "phenomenon": "compound"
+   },
+   {
+    "utterance": "x equals seven",
+    "expected": "7",
+    "got": "7",
+    "ok": true,
+    "language": "en",
+    "phenomenon": "equation"
+   },
+   {
+    "utterance": "x = 12",
+    "expected": "12",
+    "got": "12",
+    "ok": true,
+    "language": "en",
+    "phenomenon": "equation"
+   },
+   {
+    "utterance": "one and a half",
+    "expected": "3/2",
+    "got": "3/2",
+    "ok": true,
+    "language": "en",
+    "phenomenon": "mixed number"
+   },
+   {
+    "utterance": "I think it's 25 because 25 divided by 200 is something like",
+    "expected": "25",
+    "got": "25",
+    "ok": true,
+    "language": "en",
+    "phenomenon": "hedged + reasoning"
+   },
+   {
+    "utterance": "the answer is 5/6 because 3 plus 2 is 5",
+    "expected": "5/6",
+    "got": "5/6",
+    "ok": true,
+    "language": "en",
+    "phenomenon": "reasoning after answer"
+   },
+   {
+    "utterance": "maybe 40",
+    "expected": "40",
+    "got": "40",
+    "ok": true,
+    "language": "en",
+    "phenomenon": "hedged"
+   },
+   {
+    "utterance": "I don't know",
+    "expected": null,
+    "got": null,
+    "ok": true,
+    "language": "en",
+    "phenomenon": "don't know"
+   },
+   {
+    "utterance": "two point five",
+    "expected": "5/2",
+    "got": "5/2",
+    "ok": true,
+    "language": "en",
+    "phenomenon": "decimal words"
+   },
+   {
+    "utterance": "12.5 percent",
+    "expected": "25/2",
+    "got": "25/2",
+    "ok": true,
+    "language": "en",
+    "phenomenon": "decimal"
+   },
+   {
+    "utterance": "pachaas",
+    "expected": "50",
+    "got": "50",
+    "ok": true,
+    "language": "hinglish",
+    "phenomenon": "Hindi number"
+   },
+   {
+    "utterance": "pachaas hoga",
+    "expected": "50",
+    "got": "50",
+    "ok": true,
+    "language": "hinglish",
+    "phenomenon": "answer cue after"
+   },
+   {
+    "utterance": "jawab chalis hai",
+    "expected": "40",
+    "got": "40",
+    "ok": true,
+    "language": "hinglish",
+    "phenomenon": "answer cue before"
+   },
+   {
+    "utterance": "teen bata chaar",
+    "expected": "3/4",
+    "got": "3/4",
+    "ok": true,
+    "language": "hinglish",
+    "phenomenon": "Hindi fraction"
+   },
+   {
+    "utterance": "do bata paanch",
+    "expected": "2/5",
+    "got": "2/5",
+    "ok": true,
+    "language": "hinglish",
+    "phenomenon": "Hindi fraction, 'do'"
+   },
+   {
+    "utterance": "dedh sau",
+    "expected": "150",
+    "got": "150",
+    "ok": true,
+    "language": "hinglish",
+    "phenomenon": "dedh"
+   },
+   {
+    "utterance": "saadhe teen",
+    "expected": "7/2",
+    "got": "7/2",
+    "ok": true,
+    "language": "hinglish",
+    "phenomenon": "saadhe"
+   },
+   {
+    "utterance": "aadha",
+    "expected": "1/2",
+    "got": "1/2",
+    "ok": true,
+    "language": "hinglish",
+    "phenomenon": "aadha"
+   },
+   {
+    "utterance": "mujhe lagta hai 60 aayega",
+    "expected": "60",
+    "got": "60",
+    "ok": true,
+    "language": "hinglish",
+    "phenomenon": "hedged Hinglish"
+   },
+   {
+    "utterance": "x ki value 9 hai",
+    "expected": "9",
+    "got": "9",
+    "ok": true,
+    "language": "hinglish",
+    "phenomenon": "equation"
+   },
+   {
+    "utterance": "pata nahi",
+    "expected": null,
+    "got": null,
+    "ok": true,
+    "language": "hinglish",
+    "phenomenon": "don't know"
+   },
+   {
+    "utterance": "२५",
+    "expected": "25",
+    "got": "25",
+    "ok": true,
+    "language": "hi",
+    "phenomenon": "Devanagari digits"
+   },
+   {
+    "utterance": "पचास",
+    "expected": "50",
+    "got": "50",
+    "ok": true,
+    "language": "hi",
+    "phenomenon": "Devanagari word"
+   },
+   {
+    "utterance": "तीन बटा चार",
+    "expected": "3/4",
+    "got": "3/4",
+    "ok": true,
+    "language": "hi",
+    "phenomenon": "Devanagari fraction"
+   },
+   {
+    "utterance": "200 ka 25% matlab 50",
+    "expected": "50",
+    "got": "50",
+    "ok": true,
+    "language": "code-mixed",
+    "phenomenon": "restates question"
+   },
+   {
+    "utterance": "first I did 200 divided by 4 so 50",
+    "expected": "50",
+    "got": "50",
+    "ok": true,
+    "language": "code-mixed",
+    "phenomenon": "reasoning first"
+   },
+   {
+    "utterance": "teen by chaar",
+    "expected": "3/4",
+    "got": "3/4",
+    "ok": true,
+    "language": "code-mixed",
+    "phenomenon": "mixed fraction"
+   },
+   {
+    "utterance": "seven by twelve",
+    "expected": "7/12",
+    "got": "7/12",
+    "ok": true,
+    "language": "en",
+    "phenomenon": "fraction words"
+   },
+   {
+    "utterance": "x is 4 because 12 minus 3 is 9 hmm",
+    "expected": "4",
+    "got": "4",
+    "ok": true,
+    "language": "en",
+    "phenomenon": "reasoning after answer"
+   }
+  ]
+ },
+ "diagnosis": {
+  "students": 206,
+  "turns_per_lesson": 22,
+  "seed": 7,
+  "profiles": {
+   "no misconception": 40,
+   "no misconception, noisy (slips + mishearing)": 40,
+   "one misconception": 126
+  },
+  "guru": {
+   "precision": 1.0,
+   "recall": 0.929,
+   "f1": 0.963,
+   "false_positives": 0,
+   "true_positives": 117,
+   "missed": 9,
+   "false_diagnosis_rate_clean": 0.0,
+   "false_diagnosis_rate_noisy": 0.0
+  },
+  "naive": {
+   "precision": 0.883,
+   "recall": 0.96,
+   "f1": 0.92,
+   "false_positives": 16,
+   "true_positives": 121,
+   "missed": 5,
+   "false_diagnosis_rate_clean": 0.075,
+   "false_diagnosis_rate_noisy": 0.2
+  },
+  "probe_before_confirm": 1.0,
+  "median_turns_to_confirm": 3,
+  "speech_confirmations_asked": 36,
+  "by_misconception": {
+   "add-across": {
+    "name": "Adds numerators and adds denominators",
+    "concept": "m-frac-add",
+    "n": 6,
+    "guru_recall": 1.0,
+    "naive_recall": 1.0,
+    "guru_wrong_labels": 0,
+    "naive_wrong_labels": 0
+   },
+   "add-keep-den": {
+    "name": "Adds numerators but keeps one denominator unchanged",
+    "concept": "m-frac-add",
+    "n": 6,
+    "guru_recall": 0.833,
+    "naive_recall": 0.833,
+    "guru_wrong_labels": 0,
+    "naive_wrong_labels": 0
+   },
+   "add-den-multiply-only": {
+    "name": "Finds the common denominator but does not scale the numerators",
+    "concept": "m-frac-add",
+    "n": 6,
+    "guru_recall": 0.667,
+    "naive_recall": 0.667,
+    "guru_wrong_labels": 0,
+    "naive_wrong_labels": 0
+   },
+   "mul-cross": {
+    "name": "Cross-multiplies when multiplying fractions",
+    "concept": "m-frac-mul",
+    "n": 6,
+    "guru_recall": 1.0,
+    "naive_recall": 1.0,
+    "guru_wrong_labels": 0,
+    "naive_wrong_labels": 0
+   },
+   "mul-keep-den": {
+    "name": "Multiplies numerators but keeps the denominator, as in addition",
+    "concept": "m-frac-mul",
+    "n": 6,
+    "guru_recall": 1.0,
+    "naive_recall": 1.0,
+    "guru_wrong_labels": 0,
+    "naive_wrong_labels": 1
+   },
+   "div-no-flip": {
+    "name": "Multiplies straight across instead of dividing",
+    "concept": "m-frac-div",
+    "n": 6,
+    "guru_recall": 1.0,
+    "naive_recall": 1.0,
+    "guru_wrong_labels": 0,
+    "naive_wrong_labels": 0
+   },
+   "div-flip-first": {
+    "name": "Turns the first fraction upside down instead of the second",
+    "concept": "m-frac-div",
+    "n": 6,
+    "guru_recall": 1.0,
+    "naive_recall": 1.0,
+    "guru_wrong_labels": 0,
+    "naive_wrong_labels": 0
+   },
+   "pct-reverse-division": {
+    "name": "Divides the percentage by the quantity",
+    "concept": "m-pct",
+    "n": 6,
+    "guru_recall": 1.0,
+    "naive_recall": 1.0,
+    "guru_wrong_labels": 0,
+    "naive_wrong_labels": 0
+   },
+   "pct-is-amount": {
+    "name": "Treats the percentage as the amount itself",
+    "concept": "m-pct",
+    "n": 6,
+    "guru_recall": 0.667,
+    "naive_recall": 0.833,
+    "guru_wrong_labels": 0,
+    "naive_wrong_labels": 0
+   },
+   "pct-forget-100": {
+    "name": "Multiplies but forgets to divide by 100",
+    "concept": "m-pct",
+    "n": 6,
+    "guru_recall": 1.0,
+    "naive_recall": 1.0,
+    "guru_wrong_labels": 0,
+    "naive_wrong_labels": 0
+   },
+   "pct-divide-by-p": {
+    "name": "Divides the quantity by the percentage",
+    "concept": "m-pct",
+    "n": 6,
+    "guru_recall": 1.0,
+    "naive_recall": 1.0,
+    "guru_wrong_labels": 0,
+    "naive_wrong_labels": 0
+   },
+   "profit-on-sp": {
+    "name": "Calculates profit percent on the selling price",
+    "concept": "m-pct-change",
+    "n": 6,
+    "guru_recall": 0.833,
+    "naive_recall": 1.0,
+    "guru_wrong_labels": 0,
+    "naive_wrong_labels": 0
+   },
+   "profit-amount": {
+    "name": "Gives the profit in rupees instead of a percentage",
+    "concept": "m-pct-change",
+    "n": 6,
+    "guru_recall": 0.833,
+    "naive_recall": 1.0,
+    "guru_wrong_labels": 0,
+    "naive_wrong_labels": 2
+   },
+   "eq-no-sign-change": {
+    "name": "Moves a term across the equals sign without changing its sign",
+    "concept": "m-lin-eq",
+    "n": 6,
+    "guru_recall": 1.0,
+    "naive_recall": 1.0,
+    "guru_wrong_labels": 0,
+    "naive_wrong_labels": 0
+   },
+   "eq-subtract-coefficient": {
+    "name": "Subtracts the coefficient instead of dividing by it",
+    "concept": "m-lin-eq",
+    "n": 6,
+    "guru_recall": 1.0,
+    "naive_recall": 1.0,
+    "guru_wrong_labels": 0,
+    "naive_wrong_labels": 0
+   },
+   "eq-divide-wrong-way": {
+    "name": "Divides the coefficient by the constant",
+    "concept": "m-lin-eq",
+    "n": 6,
+    "guru_recall": 0.833,
+    "naive_recall": 0.833,
+    "guru_wrong_labels": 0,
+    "naive_wrong_labels": 1
+   },
+   "eq-stop-early": {
+    "name": "Stops after removing the constant and forgets to divide",
+    "concept": "m-lin-eq",
+    "n": 6,
+    "guru_recall": 0.833,
+    "naive_recall": 1.0,
+    "guru_wrong_labels": 0,
+    "naive_wrong_labels": 0
+   },
+   "word-no-sign-change": {
+    "name": "Adds the extra amount instead of taking it away",
+    "concept": "m-word",
+    "n": 6,
+    "guru_recall": 1.0,
+    "naive_recall": 1.0,
+    "guru_wrong_labels": 0,
+    "naive_wrong_labels": 0
+   },
+   "word-ignore-extra": {
+    "name": "Divides the total without removing the extra amount",
+    "concept": "m-word",
+    "n": 6,
+    "guru_recall": 1.0,
+    "naive_recall": 1.0,
+    "guru_wrong_labels": 0,
+    "naive_wrong_labels": 1
+   },
+   "equiv-add": {
+    "name": "Adds the same number to top and bottom to make an equivalent fraction",
+    "concept": "m-frac-equiv",
+    "n": 6,
+    "guru_recall": 1.0,
+    "naive_recall": 1.0,
+    "guru_wrong_labels": 0,
+    "naive_wrong_labels": 0
+   },
+   "frac-part-to-rest": {
+    "name": "Compares the part with the rest instead of with the whole",
+    "concept": "m-frac-concept",
+    "n": 6,
+    "guru_recall": 1.0,
+    "naive_recall": 1.0,
+    "guru_wrong_labels": 0,
+    "naive_wrong_labels": 0
+   }
+  },
+  "students_detail": [
+   {
+    "bugs": [
+     "add-across"
+    ],
+    "concept": "m-frac-add",
+    "slip": 0.08,
+    "asr": 0.1,
+    "style": "en",
+    "profile": "one misconception",
+    "id": "sim000",
+    "guru": [
+     "add-across"
+    ],
+    "naive": [
+     "add-across"
+    ],
+    "probes_ok": true,
+    "speech_checks": 0,
+    "turn_confirm": 3,
+    "turns": 23,
+    "naive_turn": 1
+   },
+   {
+    "bugs": [
+     "add-across"
+    ],
+    "concept": "m-frac-add",
+    "slip": 0.08,
+    "asr": 0.1,
+    "style": "digits",
+    "profile": "one misconception",
+    "id": "sim001",
+    "guru": [
+     "add-across"
+    ],
+    "naive": [
+     "add-across"
+    ],
+    "probes_ok": true,
+    "speech_checks": 0,
+    "turn_confirm": 3,
+    "turns": 23,
+    "naive_turn": 1
+   },
+   {
+    "bugs": [
+     "add-across"
+    ],
+    "concept": "m-frac-add",
+    "slip": 0.08,
+    "asr": 0.1,
+    "style": "en",
+    "profile": "one misconception",
+    "id": "sim002",
+    "guru": [
+     "add-across"
+    ],
+    "naive": [
+     "add-across"
+    ],
+    "probes_ok": true,
+    "speech_checks": 0,
+    "turn_confirm": 3,
+    "turns": 23,
+    "naive_turn": 1
+   },
+   {
+    "bugs": [
+     "add-across"
+    ],
+    "concept": "m-frac-add",
+    "slip": 0.08,
+    "asr": 0.1,
+    "style": "hinglish",
+    "profile": "one misconception",
+    "id": "sim003",
+    "guru": [
+     "add-across"
+    ],
+    "naive": [
+     "add-across"
+    ],
+    "probes_ok": true,
+    "speech_checks": 1,
+    "turn_confirm": 3,
+    "turns": 23,
+    "naive_turn": 1
+   },
+   {
+    "bugs": [
+     "add-across"
+    ],
+    "concept": "m-frac-add",
+    "slip": 0.08,
+    "asr": 0.1,
+    "style": "digits",
+    "profile": "one misconception",
+    "id": "sim004",
+    "guru": [
+     "add-across"
+    ],
+    "naive": [
+     "add-across"
+    ],
+    "probes_ok": true,
+    "speech_checks": 0,
+    "turn_confirm": 3,
+    "turns": 23,
+    "naive_turn": 1
+   },
+   {
+    "bugs": [
+     "add-across"
+    ],
+    "concept": "m-frac-add",
+    "slip": 0.08,
+    "asr": 0.1,
+    "style": "digits",
+    "profile": "one misconception",
+    "id": "sim005",
+    "guru": [
+     "add-across"
+    ],
+    "naive": [
+     "add-across"
+    ],
+    "probes_ok": true,
+    "speech_checks": 0,
+    "turn_confirm": 3,
+    "turns": 23,
+    "naive_turn": 1
+   },
+   {
+    "bugs": [
+     "add-keep-den"
+    ],
+    "concept": "m-frac-add",
+    "slip": 0.08,
+    "asr": 0.1,
+    "style": "hinglish",
+    "profile": "one misconception",
+    "id": "sim006",
+    "guru": [
+     "add-keep-den"
+    ],
+    "naive": [
+     "add-keep-den"
+    ],
+    "probes_ok": true,
+    "speech_checks": 0,
+    "turn_confirm": 5,
+    "turns": 23,
+    "naive_turn": 2
+   },
+   {
+    "bugs": [
+     "add-keep-den"
+    ],
+    "concept": "m-frac-add",
+    "slip": 0.08,
+    "asr": 0.1,
+    "style": "digits",
+    "profile": "one misconception",
+    "id": "sim007",
+    "guru": [
+     "add-keep-den"
+    ],
+    "naive": [
+     "add-keep-den"
+    ],
+    "probes_ok": true,
+    "speech_checks": 1,
+    "turn_confirm": 5,
+    "turns": 23,
+    "naive_turn": 2
+   },
+   {
+    "bugs": [
+     "add-keep-den"
+    ],
+    "concept": "m-frac-add",
+    "slip": 0.08,
+    "asr": 0.1,
+    "style": "en",
+    "profile": "one misconception",
+    "id": "sim008",
+    "guru": [
+     "add-keep-den"
+    ],
+    "naive": [
+     "add-keep-den"
+    ],
+    "probes_ok": true,
+    "speech_checks": 0,
+    "turn_confirm": 5,
+    "turns": 23,
+    "naive_turn": 2
+   },
+   {
+    "bugs": [
+     "add-keep-den"
+    ],
+    "concept": "m-frac-add",
+    "slip": 0.08,
+    "asr": 0.1,
+    "style": "hinglish",
+    "profile": "one misconception",
+    "id": "sim009",
+    "guru": [
+     "add-keep-den"
+    ],
+    "naive": [
+     "add-keep-den"
+    ],
+    "probes_ok": true,
+    "speech_checks": 1,
+    "turn_confirm": 5,
+    "turns": 23,
+    "naive_turn": 2
+   },
+   {
+    "bugs": [
+     "add-keep-den"
+    ],
+    "concept": "m-frac-add",
+    "slip": 0.08,
+    "asr": 0.1,
+    "style": "digits",
+    "profile": "one misconception",
+    "id": "sim010",
+    "guru": [],
+    "naive": [],
+    "probes_ok": true,
+    "speech_checks": 0,
+    "turn_confirm": null,
+    "turns": 22,
+    "naive_turn": null
+   },
+   {
+    "bugs": [
+     "add-keep-den"
+    ],
+    "concept": "m-frac-add",
+    "slip": 0.08,
+    "asr": 0.1,
+    "style": "hinglish",
+    "profile": "one misconception",
+    "id": "sim011",
+    "guru": [
+     "add-keep-den"
+    ],
+    "naive": [
+     "add-keep-den"
+    ],
+    "probes_ok": true,
+    "speech_checks": 0,
+    "turn_confirm": 5,
+    "turns": 23,
+    "naive_turn": 2
+   },
+   {
+    "bugs": [
+     "add-den-multiply-only"
+    ],
+    "concept": "m-frac-add",
+    "slip": 0.08,
+    "asr": 0.1,
+    "style": "digits",
+    "profile": "one misconception",
+    "id": "sim012",
+    "guru": [],
+    "naive": [],
+    "probes_ok": true,
+    "speech_checks": 0,
+    "turn_confirm": null,
+    "turns": 22,
+    "naive_turn": null
+   },
+   {
+    "bugs": [
+     "add-den-multiply-only"
+    ],
+    "concept": "m-frac-add",
+    "slip": 0.08,
+    "asr": 0.1,
+    "style": "digits",
+    "profile": "one misconception",
+    "id": "sim013",
+    "guru": [
+     "add-den-multiply-only"
+    ],
+    "naive": [
+     "add-den-multiply-only"
+    ],
+    "probes_ok": true,
+    "speech_checks": 0,
+    "turn_confirm": 5,
+    "turns": 23,
+    "naive_turn": 2
+   },
+   {
+    "bugs": [
+     "add-den-multiply-only"
+    ],
+    "concept": "m-frac-add",
+    "slip": 0.08,
+    "asr": 0.1,
+    "style": "digits",
+    "profile": "one misconception",
+    "id": "sim014",
+    "guru": [],
+    "naive": [],
+    "probes_ok": true,
+    "speech_checks": 0,
+    "turn_confirm": null,
+    "turns": 23,
+    "naive_turn": null
+   },
+   {
+    "bugs": [
+     "add-den-multiply-only"
+    ],
+    "concept": "m-frac-add",
+    "slip": 0.08,
+    "asr": 0.1,
+    "style": "en",
+    "profile": "one misconception",
+    "id": "sim015",
+    "guru": [
+     "add-den-multiply-only"
+    ],
+    "naive": [
+     "add-den-multiply-only"
+    ],
+    "probes_ok": true,
+    "speech_checks": 0,
+    "turn_confirm": 5,
+    "turns": 23,
+    "naive_turn": 2
+   },
+   {
+    "bugs": [
+     "add-den-multiply-only"
+    ],
+    "concept": "m-frac-add",
+    "slip": 0.08,
+    "asr": 0.1,
+    "style": "en",
+    "profile": "one misconception",
+    "id": "sim016",
+    "guru": [
+     "add-den-multiply-only"
+    ],
+    "naive": [
+     "add-den-multiply-only"
+    ],
+    "probes_ok": true,
+    "speech_checks": 0,
+    "turn_confirm": 5,
+    "turns": 23,
+    "naive_turn": 2
+   },
+   {
+    "bugs": [
+     "add-den-multiply-only"
+    ],
+    "concept": "m-frac-add",
+    "slip": 0.08,
+    "asr": 0.1,
+    "style": "digits",
+    "profile": "one misconception",
+    "id": "sim017",
+    "guru": [
+     "add-den-multiply-only"
+    ],
+    "naive": [
+     "add-den-multiply-only"
+    ],
+    "probes_ok": true,
+    "speech_checks": 0,
+    "turn_confirm": 5,
+    "turns": 23,
+    "naive_turn": 2
+   },
+   {
+    "bugs": [
+     "mul-cross"
+    ],
+    "concept": "m-frac-mul",
+    "slip": 0.08,
+    "asr": 0.1,
+    "style": "digits",
+    "profile": "one misconception",
+    "id": "sim018",
+    "guru": [
+     "mul-cross"
+    ],
+    "naive": [
+     "mul-cross"
+    ],
+    "probes_ok": true,
+    "speech_checks": 0,
+    "turn_confirm": 4,
+    "turns": 23,
+    "naive_turn": 1
+   },
+   {
+    "bugs": [
+     "mul-cross"
+    ],
+    "concept": "m-frac-mul",
+    "slip": 0.08,
+    "asr": 0.1,
+    "style": "digits",
+    "profile": "one misconception",
+    "id": "sim019",
+    "guru": [
+     "mul-cross"
+    ],
+    "naive": [
+     "mul-cross"
+    ],
+    "probes_ok": true,
+    "speech_checks": 0,
+    "turn_confirm": 3,
+    "turns": 23,
+    "naive_turn": 1
+   },
+   {
+    "bugs": [
+     "mul-cross"
+    ],
+    "concept": "m-frac-mul",
+    "slip": 0.08,
+    "asr": 0.1,
+    "style": "hinglish",
+    "profile": "one misconception",
+    "id": "sim020",
+    "guru": [
+     "mul-cross"
+    ],
+    "naive": [
+     "mul-cross"
+    ],
+    "probes_ok": true,
+    "speech_checks": 0,
+    "turn_confirm": 3,
+    "turns": 23,
+    "naive_turn": 1
+   },
+   {
+    "bugs": [
+     "mul-cross"
+    ],
+    "concept": "m-frac-mul",
+    "slip": 0.08,
+    "asr": 0.1,
+    "style": "en",
+    "profile": "one misconception",
+    "id": "sim021",
+    "guru": [
+     "mul-cross"
+    ],
+    "naive": [
+     "mul-cross"
+    ],
+    "probes_ok": true,
+    "speech_checks": 0,
+    "turn_confirm": 5,
+    "turns": 23,
+    "naive_turn": 2
+   },
+   {
+    "bugs": [
+     "mul-cross"
+    ],
+    "concept": "m-frac-mul",
+    "slip": 0.08,
+    "asr": 0.1,
+    "style": "digits",
+    "profile": "one misconception",
+    "id": "sim022",
+    "guru": [
+     "mul-cross"
+    ],
+    "naive": [
+     "mul-cross"
+    ],
+    "probes_ok": true,
+    "speech_checks": 0,
+    "turn_confirm": 7,
+    "turns": 23,
+    "naive_turn": 2
+   },
+   {
+    "bugs": [
+     "mul-cross"
+    ],
+    "concept": "m-frac-mul",
+    "slip": 0.08,
+    "asr": 0.1,
+    "style": "hinglish",
+    "profile": "one misconception",
+    "id": "sim023",
+    "guru": [
+     "mul-cross"
+    ],
+    "naive": [
+     "mul-cross"
+    ],
+    "probes_ok": true,
+    "speech_checks": 0,
+    "turn_confirm": 3,
+    "turns": 23,
+    "naive_turn": 1
+   },
+   {
+    "bugs": [
+     "mul-keep-den"
+    ],
+    "concept": "m-frac-mul",
+    "slip": 0.08,
+    "asr": 0.1,
+    "style": "digits",
+    "profile": "one misconception",
+    "id": "sim024",
+    "guru": [
+     "mul-keep-den"
+    ],
+    "naive": [
+     "mul-keep-den"
+    ],
+    "probes_ok": true,
+    "speech_checks": 0,
+    "turn_confirm": 3,
+    "turns": 23,
+    "naive_turn": 1
+   },
+   {
+    "bugs": [
+     "mul-keep-den"
+    ],
+    "concept": "m-frac-mul",
+    "slip": 0.08,
+    "asr": 0.1,
+    "style": "digits",
+    "profile": "one misconception",
+    "id": "sim025",
+    "guru": [
+     "mul-keep-den"
+    ],
+    "naive": [
+     "mul-keep-den"
+    ],
+    "probes_ok": true,
+    "speech_checks": 0,
+    "turn_confirm": 3,
+    "turns": 23,
+    "naive_turn": 1
+   },
+   {
+    "bugs": [
+     "mul-keep-den"
+    ],
+    "concept": "m-frac-mul",
+    "slip": 0.08,
+    "asr": 0.1,
+    "style": "hinglish",
+    "profile": "one misconception",
+    "id": "sim026",
+    "guru": [
+     "mul-keep-den"
+    ],
+    "naive": [
+     "mul-keep-den"
+    ],
+    "probes_ok": true,
+    "speech_checks": 0,
+    "turn_confirm": 3,
+    "turns": 23,
+    "naive_turn": 1
+   },
+   {
+    "bugs": [
+     "mul-keep-den"
+    ],
+    "concept": "m-frac-mul",
+    "slip": 0.08,
+    "asr": 0.1,
+    "style": "hinglish",
+    "profile": "one misconception",
+    "id": "sim027",
+    "guru": [
+     "mul-keep-den"
+    ],
+    "naive": [
+     "mul-keep-den"
+    ],
+    "probes_ok": true,
+    "speech_checks": 0,
+    "turn_confirm": 3,
+    "turns": 23,
+    "naive_turn": 1
+   },
+   {
+    "bugs": [
+     "mul-keep-den"
+    ],
+    "concept": "m-frac-mul",
+    "slip": 0.08,
+    "asr": 0.1,
+    "style": "hinglish",
+    "profile": "one misconception",
+    "id": "sim028",
+    "guru": [
+     "mul-keep-den"
+    ],
+    "naive": [
+     "mul-cross",
+     "mul-keep-den"
+    ],
+    "probes_ok": true,
+    "speech_checks": 0,
+    "turn_confirm": 3,
+    "turns": 23,
+    "naive_turn": 1
+   },
+   {
+    "bugs": [
+     "mul-keep-den"
+    ],
+    "concept": "m-frac-mul",
+    "slip": 0.08,
+    "asr": 0.1,
+    "style": "digits",
+    "profile": "one misconception",
+    "id": "sim029",
+    "guru": [
+     "mul-keep-den"
+    ],
+    "naive": [
+     "mul-keep-den"
+    ],
+    "probes_ok": true,
+    "speech_checks": 0,
+    "turn_confirm": 7,
+    "turns": 23,
+    "naive_turn": 3
+   },
+   {
+    "bugs": [
+     "div-no-flip"
+    ],
+    "concept": "m-frac-div",
+    "slip": 0.08,
+    "asr": 0.1,
+    "style": "hinglish",
+    "profile": "one misconception",
+    "id": "sim030",
+    "guru": [
+     "div-no-flip"
+    ],
+    "naive": [
+     "div-no-flip"
+    ],
+    "probes_ok": true,
+    "speech_checks": 0,
+    "turn_confirm": 3,
+    "turns": 23,
+    "naive_turn": 1
+   },
+   {
+    "bugs": [
+     "div-no-flip"
+    ],
+    "concept": "m-frac-div",
+    "slip": 0.08,
+    "asr": 0.1,
+    "style": "hinglish",
+    "profile": "one misconception",
+    "id": "sim031",
+    "guru": [
+     "div-no-flip"
+    ],
+    "naive": [
+     "div-no-flip"
+    ],
+    "probes_ok": true,
+    "speech_checks": 1,
+    "turn_confirm": 4,
+    "turns": 23,
+    "naive_turn": 1
+   },
+   {
+    "bugs": [
+     "div-no-flip"
+    ],
+    "concept": "m-frac-div",
+    "slip": 0.08,
+    "asr": 0.1,
+    "style": "en",
+    "profile": "one misconception",
+    "id": "sim032",
+    "guru": [
+     "div-no-flip"
+    ],
+    "naive": [
+     "div-no-flip"
+    ],
+    "probes_ok": true,
+    "speech_checks": 0,
+    "turn_confirm": 3,
+    "turns": 23,
+    "naive_turn": 1
+   },
+   {
+    "bugs": [
+     "div-no-flip"
+    ],
+    "concept": "m-frac-div",
+    "slip": 0.08,
+    "asr": 0.1,
+    "style": "digits",
+    "profile": "one misconception",
+    "id": "sim033",
+    "guru": [
+     "div-no-flip"
+    ],
+    "naive": [
+     "div-no-flip"
+    ],
+    "probes_ok": true,
+    "speech_checks": 0,
+    "turn_confirm": 3,
+    "turns": 23,
+    "naive_turn": 1
+   },
+   {
+    "bugs": [
+     "div-no-flip"
+    ],
+    "concept": "m-frac-div",
+    "slip": 0.08,
+    "asr": 0.1,
+    "style": "digits",
+    "profile": "one misconception",
+    "id": "sim034",
+    "guru": [
+     "div-no-flip"
+    ],
+    "naive": [
+     "div-no-flip"
+    ],
+    "probes_ok": true,
+    "speech_checks": 0,
+    "turn_confirm": 3,
+    "turns": 23,
+    "naive_turn": 1
+   },
+   {
+    "bugs": [
+     "div-no-flip"
+    ],
+    "concept": "m-frac-div",
+    "slip": 0.08,
+    "asr": 0.1,
+    "style": "digits",
+    "profile": "one misconception",
+    "id": "sim035",
+    "guru": [
+     "div-no-flip"
+    ],
+    "naive": [
+     "div-no-flip"
+    ],
+    "probes_ok": true,
+    "speech_checks": 0,
+    "turn_confirm": 3,
+    "turns": 23,
+    "naive_turn": 1
+   },
+   {
+    "bugs": [
+     "div-flip-first"
+    ],
+    "concept": "m-frac-div",
+    "slip": 0.08,
+    "asr": 0.1,
+    "style": "hinglish",
+    "profile": "one misconception",
+    "id": "sim036",
+    "guru": [
+     "div-flip-first"
+    ],
+    "naive": [
+     "div-flip-first"
+    ],
+    "probes_ok": true,
+    "speech_checks": 0,
+    "turn_confirm": 5,
+    "turns": 23,
+    "naive_turn": 2
+   },
+   {
+    "bugs": [
+     "div-flip-first"
+    ],
+    "concept": "m-frac-div",
+    "slip": 0.08,
+    "asr": 0.1,
+    "style": "digits",
+    "profile": "one misconception",
+    "id": "sim037",
+    "guru": [
+     "div-flip-first"
+    ],
+    "naive": [
+     "div-flip-first"
+    ],
+    "probes_ok": true,
+    "speech_checks": 0,
+    "turn_confirm": 3,
+    "turns": 23,
+    "naive_turn": 1
+   },
+   {
+    "bugs": [
+     "div-flip-first"
+    ],
+    "concept": "m-frac-div",
+    "slip": 0.08,
+    "asr": 0.1,
+    "style": "en",
+    "profile": "one misconception",
+    "id": "sim038",
+    "guru": [
+     "div-flip-first"
+    ],
+    "naive": [
+     "div-flip-first"
+    ],
+    "probes_ok": true,
+    "speech_checks": 0,
+    "turn_confirm": 3,
+    "turns": 23,
+    "naive_turn": 1
+   },
+   {
+    "bugs": [
+     "div-flip-first"
+    ],
+    "concept": "m-frac-div",
+    "slip": 0.08,
+    "asr": 0.1,
+    "style": "en",
+    "profile": "one misconception",
+    "id": "sim039",
+    "guru": [
+     "div-flip-first"
+    ],
+    "naive": [
+     "div-flip-first"
+    ],
+    "probes_ok": true,
+    "speech_checks": 0,
+    "turn_confirm": 3,
+    "turns": 23,
+    "naive_turn": 1
+   },
+   {
+    "bugs": [
+     "div-flip-first"
+    ],
+    "concept": "m-frac-div",
+    "slip": 0.08,
+    "asr": 0.1,
+    "style": "digits",
+    "profile": "one misconception",
+    "id": "sim040",
+    "guru": [
+     "div-flip-first"
+    ],
+    "naive": [
+     "div-flip-first"
+    ],
+    "probes_ok": true,
+    "speech_checks": 0,
+    "turn_confirm": 3,
+    "turns": 23,
+    "naive_turn": 1
+   },
+   {
+    "bugs": [
+     "div-flip-first"
+    ],
+    "concept": "m-frac-div",
+    "slip": 0.08,
+    "asr": 0.1,
+    "style": "hinglish",
+    "profile": "one misconception",
+    "id": "sim041",
+    "guru": [
+     "div-flip-first"
+    ],
+    "naive": [
+     "div-flip-first"
+    ],
+    "probes_ok": true,
+    "speech_checks": 0,
+    "turn_confirm": 3,
+    "turns": 23,
+    "naive_turn": 1
+   },
+   {
+    "bugs": [
+     "pct-reverse-division"
+    ],
+    "concept": "m-pct",
+    "slip": 0.08,
+    "asr": 0.1,
+    "style": "digits",
+    "profile": "one misconception",
+    "id": "sim042",
+    "guru": [
+     "pct-reverse-division"
+    ],
+    "naive": [
+     "pct-reverse-division"
+    ],
+    "probes_ok": true,
+    "speech_checks": 1,
+    "turn_confirm": 3,
+    "turns": 23,
+    "naive_turn": 1
+   },
+   {
+    "bugs": [
+     "pct-reverse-division"
+    ],
+    "concept": "m-pct",
+    "slip": 0.08,
+    "asr": 0.1,
+    "style": "hinglish",
+    "profile": "one misconception",
+    "id": "sim043",
+    "guru": [
+     "pct-reverse-division"
+    ],
+    "naive": [
+     "pct-reverse-division"
+    ],
+    "probes_ok": true,
+    "speech_checks": 0,
+    "turn_confirm": 3,
+    "turns": 23,
+    "naive_turn": 1
+   },
+   {
+    "bugs": [
+     "pct-reverse-division"
+    ],
+    "concept": "m-pct",
+    "slip": 0.08,
+    "asr": 0.1,
+    "style": "en",
+    "profile": "one misconception",
+    "id": "sim044",
+    "guru": [
+     "pct-reverse-division"
+    ],
+    "naive": [
+     "pct-reverse-division"
+    ],
+    "probes_ok": true,
+    "speech_checks": 0,
+    "turn_confirm": 4,
+    "turns": 23,
+    "naive_turn": 1
+   },
+   {
+    "bugs": [
+     "pct-reverse-division"
+    ],
+    "concept": "m-pct",
+    "slip": 0.08,
+    "asr": 0.1,
+    "style": "hinglish",
+    "profile": "one misconception",
+    "id": "sim045",
+    "guru": [
+     "pct-reverse-division"
+    ],
+    "naive": [
+     "pct-reverse-division"
+    ],
+    "probes_ok": true,
+    "speech_checks": 0,
+    "turn_confirm": 3,
+    "turns": 23,
+    "naive_turn": 1
+   },
+   {
+    "bugs": [
+     "pct-reverse-division"
+    ],
+    "concept": "m-pct",
+    "slip": 0.08,
+    "asr": 0.1,
+    "style": "hinglish",
+    "profile": "one misconception",
+    "id": "sim046",
+    "guru": [
+     "pct-reverse-division"
+    ],
+    "naive": [
+     "pct-reverse-division"
+    ],
+    "probes_ok": true,
+    "speech_checks": 0,
+    "turn_confirm": 3,
+    "turns": 23,
+    "naive_turn": 1
+   },
+   {
+    "bugs": [
+     "pct-reverse-division"
+    ],
+    "concept": "m-pct",
+    "slip": 0.08,
+    "asr": 0.1,
+    "style": "digits",
+    "profile": "one misconception",
+    "id": "sim047",
+    "guru": [
+     "pct-reverse-division"
+    ],
+    "naive": [
+     "pct-reverse-division"
+    ],
+    "probes_ok": true,
+    "speech_checks": 1,
+    "turn_confirm": 3,
+    "turns": 23,
+    "naive_turn": 1
+   },
+   {
+    "bugs": [
+     "pct-is-amount"
+    ],
+    "concept": "m-pct",
+    "slip": 0.08,
+    "asr": 0.1,
+    "style": "digits",
+    "profile": "one misconception",
+    "id": "sim048",
+    "guru": [
+     "pct-is-amount"
+    ],
+    "naive": [
+     "pct-is-amount"
+    ],
+    "probes_ok": true,
+    "speech_checks": 0,
+    "turn_confirm": 4,
+    "turns": 23,
+    "naive_turn": 1
+   },
+   {
+    "bugs": [
+     "pct-is-amount"
+    ],
+    "concept": "m-pct",
+    "slip": 0.08,
+    "asr": 0.1,
+    "style": "hinglish",
+    "profile": "one misconception",
+    "id": "sim049",
+    "guru": [],
+    "naive": [],
+    "probes_ok": true,
+    "speech_checks": 0,
+    "turn_confirm": null,
+    "turns": 23,
+    "naive_turn": null
+   },
+   {
+    "bugs": [
+     "pct-is-amount"
+    ],
+    "concept": "m-pct",
+    "slip": 0.08,
+    "asr": 0.1,
+    "style": "hinglish",
+    "profile": "one misconception",
+    "id": "sim050",
+    "guru": [
+     "pct-is-amount"
+    ],
+    "naive": [
+     "pct-is-amount"
+    ],
+    "probes_ok": true,
+    "speech_checks": 0,
+    "turn_confirm": 3,
+    "turns": 23,
+    "naive_turn": 1
+   },
+   {
+    "bugs": [
+     "pct-is-amount"
+    ],
+    "concept": "m-pct",
+    "slip": 0.08,
+    "asr": 0.1,
+    "style": "hinglish",
+    "profile": "one misconception",
+    "id": "sim051",
+    "guru": [
+     "pct-is-amount"
+    ],
+    "naive": [
+     "pct-is-amount"
+    ],
+    "probes_ok": true,
+    "speech_checks": 1,
+    "turn_confirm": 3,
+    "turns": 23,
+    "naive_turn": 1
+   },
+   {
+    "bugs": [
+     "pct-is-amount"
+    ],
+    "concept": "m-pct",
+    "slip": 0.08,
+    "asr": 0.1,
+    "style": "digits",
+    "profile": "one misconception",
+    "id": "sim052",
+    "guru": [
+     "pct-is-amount"
+    ],
+    "naive": [
+     "pct-is-amount"
+    ],
+    "probes_ok": true,
+    "speech_checks": 0,
+    "turn_confirm": 7,
+    "turns": 23,
+    "naive_turn": 2
+   },
+   {
+    "bugs": [
+     "pct-is-amount"
+    ],
+    "concept": "m-pct",
+    "slip": 0.08,
+    "asr": 0.1,
+    "style": "en",
+    "profile": "one misconception",
+    "id": "sim053",
+    "guru": [],
+    "naive": [
+     "pct-is-amount"
+    ],
+    "probes_ok": true,
+    "speech_checks": 0,
+    "turn_confirm": null,
+    "turns": 23,
+    "naive_turn": 2
+   },
+   {
+    "bugs": [
+     "pct-forget-100"
+    ],
+    "concept": "m-pct",
+    "slip": 0.08,
+    "asr": 0.1,
+    "style": "digits",
+    "profile": "one misconception",
+    "id": "sim054",
+    "guru": [
+     "pct-forget-100"
+    ],
+    "naive": [
+     "pct-forget-100"
+    ],
+    "probes_ok": true,
+    "speech_checks": 0,
+    "turn_confirm": 3,
+    "turns": 23,
+    "naive_turn": 1
+   },
+   {
+    "bugs": [
+     "pct-forget-100"
+    ],
+    "concept": "m-pct",
+    "slip": 0.08,
+    "asr": 0.1,
+    "style": "hinglish",
+    "profile": "one misconception",
+    "id": "sim055",
+    "guru": [
+     "pct-forget-100"
+    ],
+    "naive": [
+     "pct-forget-100"
+    ],
+    "probes_ok": true,
+    "speech_checks": 1,
+    "turn_confirm": 3,
+    "turns": 23,
+    "naive_turn": 1
+   },
+   {
+    "bugs": [
+     "pct-forget-100"
+    ],
+    "concept": "m-pct",
+    "slip": 0.08,
+    "asr": 0.1,
+    "style": "hinglish",
+    "profile": "one misconception",
+    "id": "sim056",
+    "guru": [
+     "pct-forget-100"
+    ],
+    "naive": [
+     "pct-forget-100"
+    ],
+    "probes_ok": true,
+    "speech_checks": 0,
+    "turn_confirm": 3,
+    "turns": 23,
+    "naive_turn": 1
+   },
+   {
+    "bugs": [
+     "pct-forget-100"
+    ],
+    "concept": "m-pct",
+    "slip": 0.08,
+    "asr": 0.1,
+    "style": "digits",
+    "profile": "one misconception",
+    "id": "sim057",
+    "guru": [
+     "pct-forget-100"
+    ],
+    "naive": [
+     "pct-forget-100"
+    ],
+    "probes_ok": true,
+    "speech_checks": 0,
+    "turn_confirm": 3,
+    "turns": 23,
+    "naive_turn": 1
+   },
+   {
+    "bugs": [
+     "pct-forget-100"
+    ],
+    "concept": "m-pct",
+    "slip": 0.08,
+    "asr": 0.1,
+    "style": "hinglish",
+    "profile": "one misconception",
+    "id": "sim058",
+    "guru": [
+     "pct-forget-100"
+    ],
+    "naive": [
+     "pct-forget-100"
+    ],
+    "probes_ok": true,
+    "speech_checks": 0,
+    "turn_confirm": 3,
+    "turns": 23,
+    "naive_turn": 1
+   },
+   {
+    "bugs": [
+     "pct-forget-100"
+    ],
+    "concept": "m-pct",
+    "slip": 0.08,
+    "asr": 0.1,
+    "style": "digits",
+    "profile": "one misconception",
+    "id": "sim059",
+    "guru": [
+     "pct-forget-100"
+    ],
+    "naive": [
+     "pct-forget-100"
+    ],
+    "probes_ok": true,
+    "speech_checks": 1,
+    "turn_confirm": 3,
+    "turns": 23,
+    "naive_turn": 1
+   },
+   {
+    "bugs": [
+     "pct-divide-by-p"
+    ],
+    "concept": "m-pct",
+    "slip": 0.08,
+    "asr": 0.1,
+    "style": "hinglish",
+    "profile": "one misconception",
+    "id": "sim060",
+    "guru": [
+     "pct-divide-by-p"
+    ],
+    "naive": [
+     "pct-divide-by-p"
+    ],
+    "probes_ok": true,
+    "speech_checks": 0,
+    "turn_confirm": 4,
+    "turns": 23,
+    "naive_turn": 2
+   },
+   {
+    "bugs": [
+     "pct-divide-by-p"
+    ],
+    "concept": "m-pct",
+    "slip": 0.08,
+    "asr": 0.1,
+    "style": "digits",
+    "profile": "one misconception",
+    "id": "sim061",
+    "guru": [
+     "pct-divide-by-p"
+    ],
+    "naive": [
+     "pct-divide-by-p"
+    ],
+    "probes_ok": true,
+    "speech_checks": 0,
+    "turn_confirm": 3,
+    "turns": 23,
+    "naive_turn": 1
+   },
+   {
+    "bugs": [
+     "pct-divide-by-p"
+    ],
+    "concept": "m-pct",
+    "slip": 0.08,
+    "asr": 0.1,
+    "style": "en",
+    "profile": "one misconception",
+    "id": "sim062",
+    "guru": [
+     "pct-divide-by-p"
+    ],
+    "naive": [
+     "pct-divide-by-p"
+    ],
+    "probes_ok": true,
+    "speech_checks": 1,
+    "turn_confirm": 4,
+    "turns": 23,
+    "naive_turn": 2
+   },
+   {
+    "bugs": [
+     "pct-divide-by-p"
+    ],
+    "concept": "m-pct",
+    "slip": 0.08,
+    "asr": 0.1,
+    "style": "hinglish",
+    "profile": "one misconception",
+    "id": "sim063",
+    "guru": [
+     "pct-divide-by-p"
+    ],
+    "naive": [
+     "pct-divide-by-p"
+    ],
+    "probes_ok": true,
+    "speech_checks": 0,
+    "turn_confirm": 3,
+    "turns": 23,
+    "naive_turn": 1
+   },
+   {
+    "bugs": [
+     "pct-divide-by-p"
+    ],
+    "concept": "m-pct",
+    "slip": 0.08,
+    "asr": 0.1,
+    "style": "hinglish",
+    "profile": "one misconception",
+    "id": "sim064",
+    "guru": [
+     "pct-divide-by-p"
+    ],
+    "naive": [
+     "pct-divide-by-p"
+    ],
+    "probes_ok": true,
+    "speech_checks": 0,
+    "turn_confirm": 5,
+    "turns": 23,
+    "naive_turn": 1
+   },
+   {
+    "bugs": [
+     "pct-divide-by-p"
+    ],
+    "concept": "m-pct",
+    "slip": 0.08,
+    "asr": 0.1,
+    "style": "en",
+    "profile": "one misconception",
+    "id": "sim065",
+    "guru": [
+     "pct-divide-by-p"
+    ],
+    "naive": [
+     "pct-divide-by-p"
+    ],
+    "probes_ok": true,
+    "speech_checks": 0,
+    "turn_confirm": 3,
+    "turns": 23,
+    "naive_turn": 1
+   },
+   {
+    "bugs": [
+     "profit-on-sp"
+    ],
+    "concept": "m-pct-change",
+    "slip": 0.08,
+    "asr": 0.1,
+    "style": "en",
+    "profile": "one misconception",
+    "id": "sim066",
+    "guru": [
+     "profit-on-sp"
+    ],
+    "naive": [
+     "profit-on-sp"
+    ],
+    "probes_ok": true,
+    "speech_checks": 0,
+    "turn_confirm": 3,
+    "turns": 23,
+    "naive_turn": 1
+   },
+   {
+    "bugs": [
+     "profit-on-sp"
+    ],
+    "concept": "m-pct-change",
+    "slip": 0.08,
+    "asr": 0.1,
+    "style": "en",
+    "profile": "one misconception",
+    "id": "sim067",
+    "guru": [
+     "profit-on-sp"
+    ],
+    "naive": [
+     "profit-on-sp"
+    ],
+    "probes_ok": true,
+    "speech_checks": 0,
+    "turn_confirm": 3,
+    "turns": 23,
+    "naive_turn": 1
+   },
+   {
+    "bugs": [
+     "profit-on-sp"
+    ],
+    "concept": "m-pct-change",
+    "slip": 0.08,
+    "asr": 0.1,
+    "style": "hinglish",
+    "profile": "one misconception",
+    "id": "sim068",
+    "guru": [
+     "profit-on-sp"
+    ],
+    "naive": [
+     "profit-on-sp"
+    ],
+    "probes_ok": true,
+    "speech_checks": 0,
+    "turn_confirm": 3,
+    "turns": 23,
+    "naive_turn": 1
+   },
+   {
+    "bugs": [
+     "profit-on-sp"
+    ],
+    "concept": "m-pct-change",
+    "slip": 0.08,
+    "asr": 0.1,
+    "style": "en",
+    "profile": "one misconception",
+    "id": "sim069",
+    "guru": [
+     "profit-on-sp"
+    ],
+    "naive": [
+     "profit-on-sp"
+    ],
+    "probes_ok": true,
+    "speech_checks": 0,
+    "turn_confirm": 3,
+    "turns": 23,
+    "naive_turn": 1
+   },
+   {
+    "bugs": [
+     "profit-on-sp"
+    ],
+    "concept": "m-pct-change",
+    "slip": 0.08,
+    "asr": 0.1,
+    "style": "en",
+    "profile": "one misconception",
+    "id": "sim070",
+    "guru": [
+     "profit-on-sp"
+    ],
+    "naive": [
+     "profit-on-sp"
+    ],
+    "probes_ok": true,
+    "speech_checks": 0,
+    "turn_confirm": 3,
+    "turns": 23,
+    "naive_turn": 1
+   },
+   {
+    "bugs": [
+     "profit-on-sp"
+    ],
+    "concept": "m-pct-change",
+    "slip": 0.08,
+    "asr": 0.1,
+    "style": "en",
+    "profile": "one misconception",
+    "id": "sim071",
+    "guru": [],
+    "naive": [
+     "profit-on-sp"
+    ],
+    "probes_ok": true,
+    "speech_checks": 0,
+    "turn_confirm": null,
+    "turns": 22,
+    "naive_turn": 2
+   },
+   {
+    "bugs": [
+     "profit-amount"
+    ],
+    "concept": "m-pct-change",
+    "slip": 0.08,
+    "asr": 0.1,
+    "style": "digits",
+    "profile": "one misconception",
+    "id": "sim072",
+    "guru": [
+     "profit-amount"
+    ],
+    "naive": [
+     "equiv-add",
+     "profit-amount"
+    ],
+    "probes_ok": true,
+    "speech_checks": 1,
+    "turn_confirm": 3,
+    "turns": 23,
+    "naive_turn": 1
+   },
+   {
+    "bugs": [
+     "profit-amount"
+    ],
+    "concept": "m-pct-change",
+    "slip": 0.08,
+    "asr": 0.1,
+    "style": "digits",
+    "profile": "one misconception",
+    "id": "sim073",
+    "guru": [
+     "profit-amount"
+    ],
+    "naive": [
+     "profit-amount"
+    ],
+    "probes_ok": true,
+    "speech_checks": 0,
+    "turn_confirm": 3,
+    "turns": 23,
+    "naive_turn": 1
+   },
+   {
+    "bugs": [
+     "profit-amount"
+    ],
+    "concept": "m-pct-change",
+    "slip": 0.08,
+    "asr": 0.1,
+    "style": "hinglish",
+    "profile": "one misconception",
+    "id": "sim074",
+    "guru": [
+     "profit-amount"
+    ],
+    "naive": [
+     "equiv-add",
+     "profit-amount"
+    ],
+    "probes_ok": true,
+    "speech_checks": 0,
+    "turn_confirm": 3,
+    "turns": 23,
+    "naive_turn": 1
+   },
+   {
+    "bugs": [
+     "profit-amount"
+    ],
+    "concept": "m-pct-change",
+    "slip": 0.08,
+    "asr": 0.1,
+    "style": "digits",
+    "profile": "one misconception",
+    "id": "sim075",
+    "guru": [
+     "profit-amount"
+    ],
+    "naive": [
+     "profit-amount"
+    ],
+    "probes_ok": true,
+    "speech_checks": 0,
+    "turn_confirm": 3,
+    "turns": 23,
+    "naive_turn": 1
+   },
+   {
+    "bugs": [
+     "profit-amount"
+    ],
+    "concept": "m-pct-change",
+    "slip": 0.08,
+    "asr": 0.1,
+    "style": "digits",
+    "profile": "one misconception",
+    "id": "sim076",
+    "guru": [],
+    "naive": [
+     "profit-amount"
+    ],
+    "probes_ok": true,
+    "speech_checks": 0,
+    "turn_confirm": null,
+    "turns": 23,
+    "naive_turn": 2
+   },
+   {
+    "bugs": [
+     "profit-amount"
+    ],
+    "concept": "m-pct-change",
+    "slip": 0.08,
+    "asr": 0.1,
+    "style": "hinglish",
+    "profile": "one misconception",
+    "id": "sim077",
+    "guru": [
+     "profit-amount"
+    ],
+    "naive": [
+     "profit-amount"
+    ],
+    "probes_ok": true,
+    "speech_checks": 0,
+    "turn_confirm": 5,
+    "turns": 23,
+    "naive_turn": 1
+   },
+   {
+    "bugs": [
+     "eq-no-sign-change"
+    ],
+    "concept": "m-lin-eq",
+    "slip": 0.08,
+    "asr": 0.1,
+    "style": "en",
+    "profile": "one misconception",
+    "id": "sim078",
+    "guru": [
+     "eq-no-sign-change"
+    ],
+    "naive": [
+     "eq-no-sign-change"
+    ],
+    "probes_ok": true,
+    "speech_checks": 0,
+    "turn_confirm": 3,
+    "turns": 23,
+    "naive_turn": 1
+   },
+   {
+    "bugs": [
+     "eq-no-sign-change"
+    ],
+    "concept": "m-lin-eq",
+    "slip": 0.08,
+    "asr": 0.1,
+    "style": "hinglish",
+    "profile": "one misconception",
+    "id": "sim079",
+    "guru": [
+     "eq-no-sign-change"
+    ],
+    "naive": [
+     "eq-no-sign-change"
+    ],
+    "probes_ok": true,
+    "speech_checks": 0,
+    "turn_confirm": 3,
+    "turns": 23,
+    "naive_turn": 1
+   },
+   {
+    "bugs": [
+     "eq-no-sign-change"
+    ],
+    "concept": "m-lin-eq",
+    "slip": 0.08,
+    "asr": 0.1,
+    "style": "en",
+    "profile": "one misconception",
+    "id": "sim080",
+    "guru": [
+     "eq-no-sign-change"
+    ],
+    "naive": [
+     "eq-no-sign-change"
+    ],
+    "probes_ok": true,
+    "speech_checks": 0,
+    "turn_confirm": 3,
+    "turns": 23,
+    "naive_turn": 1
+   },
+   {
+    "bugs": [
+     "eq-no-sign-change"
+    ],
+    "concept": "m-lin-eq",
+    "slip": 0.08,
+    "asr": 0.1,
+    "style": "en",
+    "profile": "one misconception",
+    "id": "sim081",
+    "guru": [
+     "eq-no-sign-change"
+    ],
+    "naive": [
+     "eq-no-sign-change"
+    ],
+    "probes_ok": true,
+    "speech_checks": 0,
+    "turn_confirm": 3,
+    "turns": 23,
+    "naive_turn": 1
+   },
+   {
+    "bugs": [
+     "eq-no-sign-change"
+    ],
+    "concept": "m-lin-eq",
+    "slip": 0.08,
+    "asr": 0.1,
+    "style": "hinglish",
+    "profile": "one misconception",
+    "id": "sim082",
+    "guru": [
+     "eq-no-sign-change"
+    ],
+    "naive": [
+     "eq-no-sign-change"
+    ],
+    "probes_ok": true,
+    "speech_checks": 0,
+    "turn_confirm": 3,
+    "turns": 23,
+    "naive_turn": 1
+   },
+   {
+    "bugs": [
+     "eq-no-sign-change"
+    ],
+    "concept": "m-lin-eq",
+    "slip": 0.08,
+    "asr": 0.1,
+    "style": "en",
+    "profile": "one misconception",
+    "id": "sim083",
+    "guru": [
+     "eq-no-sign-change"
+    ],
+    "naive": [
+     "eq-no-sign-change"
+    ],
+    "probes_ok": true,
+    "speech_checks": 0,
+    "turn_confirm": 3,
+    "turns": 23,
+    "naive_turn": 1
+   },
+   {
+    "bugs": [
+     "eq-subtract-coefficient"
+    ],
+    "concept": "m-lin-eq",
+    "slip": 0.08,
+    "asr": 0.1,
+    "style": "en",
+    "profile": "one misconception",
+    "id": "sim084",
+    "guru": [
+     "eq-subtract-coefficient"
+    ],
+    "naive": [
+     "eq-subtract-coefficient"
+    ],
+    "probes_ok": true,
+    "speech_checks": 1,
+    "turn_confirm": 3,
+    "turns": 23,
+    "naive_turn": 1
+   },
+   {
+    "bugs": [
+     "eq-subtract-coefficient"
+    ],
+    "concept": "m-lin-eq",
+    "slip": 0.08,
+    "asr": 0.1,
+    "style": "hinglish",
+    "profile": "one misconception",
+    "id": "sim085",
+    "guru": [
+     "eq-subtract-coefficient"
+    ],
+    "naive": [
+     "eq-subtract-coefficient"
+    ],
+    "probes_ok": true,
+    "speech_checks": 0,
+    "turn_confirm": 3,
+    "turns": 23,
+    "naive_turn": 1
+   },
+   {
+    "bugs": [
+     "eq-subtract-coefficient"
+    ],
+    "concept": "m-lin-eq",
+    "slip": 0.08,
+    "asr": 0.1,
+    "style": "digits",
+    "profile": "one misconception",
+    "id": "sim086",
+    "guru": [
+     "eq-subtract-coefficient"
+    ],
+    "naive": [
+     "eq-subtract-coefficient"
+    ],
+    "probes_ok": true,
+    "speech_checks": 0,
+    "turn_confirm": 3,
+    "turns": 23,
+    "naive_turn": 1
+   },
+   {
+    "bugs": [
+     "eq-subtract-coefficient"
+    ],
+    "concept": "m-lin-eq",
+    "slip": 0.08,
+    "asr": 0.1,
+    "style": "digits",
+    "profile": "one misconception",
+    "id": "sim087",
+    "guru": [
+     "eq-subtract-coefficient"
+    ],
+    "naive": [
+     "eq-subtract-coefficient"
+    ],
+    "probes_ok": true,
+    "speech_checks": 0,
+    "turn_confirm": 5,
+    "turns": 23,
+    "naive_turn": 2
+   },
+   {
+    "bugs": [
+     "eq-subtract-coefficient"
+    ],
+    "concept": "m-lin-eq",
+    "slip": 0.08,
+    "asr": 0.1,
+    "style": "hinglish",
+    "profile": "one misconception",
+    "id": "sim088",
+    "guru": [
+     "eq-subtract-coefficient"
+    ],
+    "naive": [
+     "eq-subtract-coefficient"
+    ],
+    "probes_ok": true,
+    "speech_checks": 0,
+    "turn_confirm": 7,
+    "turns": 23,
+    "naive_turn": 3
+   },
+   {
+    "bugs": [
+     "eq-subtract-coefficient"
+    ],
+    "concept": "m-lin-eq",
+    "slip": 0.08,
+    "asr": 0.1,
+    "style": "en",
+    "profile": "one misconception",
+    "id": "sim089",
+    "guru": [
+     "eq-subtract-coefficient"
+    ],
+    "naive": [
+     "eq-subtract-coefficient"
+    ],
+    "probes_ok": true,
+    "speech_checks": 0,
+    "turn_confirm": 3,
+    "turns": 23,
+    "naive_turn": 1
+   },
+   {
+    "bugs": [
+     "eq-divide-wrong-way"
+    ],
+    "concept": "m-lin-eq",
+    "slip": 0.08,
+    "asr": 0.1,
+    "style": "digits",
+    "profile": "one misconception",
+    "id": "sim090",
+    "guru": [
+     "eq-divide-wrong-way"
+    ],
+    "naive": [
+     "eq-divide-wrong-way"
+    ],
+    "probes_ok": true,
+    "speech_checks": 0,
+    "turn_confirm": 3,
+    "turns": 23,
+    "naive_turn": 1
+   },
+   {
+    "bugs": [
+     "eq-divide-wrong-way"
+    ],
+    "concept": "m-lin-eq",
+    "slip": 0.08,
+    "asr": 0.1,
+    "style": "en",
+    "profile": "one misconception",
+    "id": "sim091",
+    "guru": [
+     "eq-divide-wrong-way"
+    ],
+    "naive": [
+     "eq-divide-wrong-way"
+    ],
+    "probes_ok": true,
+    "speech_checks": 0,
+    "turn_confirm": 4,
+    "turns": 23,
+    "naive_turn": 1
+   },
+   {
+    "bugs": [
+     "eq-divide-wrong-way"
+    ],
+    "concept": "m-lin-eq",
+    "slip": 0.08,
+    "asr": 0.1,
+    "style": "digits",
+    "profile": "one misconception",
+    "id": "sim092",
+    "guru": [
+     "eq-divide-wrong-way"
+    ],
+    "naive": [
+     "eq-divide-wrong-way",
+     "eq-no-sign-change"
+    ],
+    "probes_ok": true,
+    "speech_checks": 0,
+    "turn_confirm": 3,
+    "turns": 23,
+    "naive_turn": 1
+   },
+   {
+    "bugs": [
+     "eq-divide-wrong-way"
+    ],
+    "concept": "m-lin-eq",
+    "slip": 0.08,
+    "asr": 0.1,
+    "style": "en",
+    "profile": "one misconception",
+    "id": "sim093",
+    "guru": [
+     "eq-divide-wrong-way"
+    ],
+    "naive": [
+     "eq-divide-wrong-way"
+    ],
+    "probes_ok": true,
+    "speech_checks": 0,
+    "turn_confirm": 3,
+    "turns": 23,
+    "naive_turn": 1
+   },
+   {
+    "bugs": [
+     "eq-divide-wrong-way"
+    ],
+    "concept": "m-lin-eq",
+    "slip": 0.08,
+    "asr": 0.1,
+    "style": "en",
+    "profile": "one misconception",
+    "id": "sim094",
+    "guru": [
+     "eq-divide-wrong-way"
+    ],
+    "naive": [
+     "eq-divide-wrong-way"
+    ],
+    "probes_ok": true,
+    "speech_checks": 0,
+    "turn_confirm": 3,
+    "turns": 23,
+    "naive_turn": 1
+   },
+   {
+    "bugs": [
+     "eq-divide-wrong-way"
+    ],
+    "concept": "m-lin-eq",
+    "slip": 0.08,
+    "asr": 0.1,
+    "style": "digits",
+    "profile": "one misconception",
+    "id": "sim095",
+    "guru": [],
+    "naive": [],
+    "probes_ok": true,
+    "speech_checks": 0,
+    "turn_confirm": null,
+    "turns": 23,
+    "naive_turn": null
+   },
+   {
+    "bugs": [
+     "eq-stop-early"
+    ],
+    "concept": "m-lin-eq",
+    "slip": 0.08,
+    "asr": 0.1,
+    "style": "hinglish",
+    "profile": "one misconception",
+    "id": "sim096",
+    "guru": [
+     "eq-stop-early"
+    ],
+    "naive": [
+     "eq-stop-early"
+    ],
+    "probes_ok": true,
+    "speech_checks": 0,
+    "turn_confirm": 3,
+    "turns": 23,
+    "naive_turn": 1
+   },
+   {
+    "bugs": [
+     "eq-stop-early"
+    ],
+    "concept": "m-lin-eq",
+    "slip": 0.08,
+    "asr": 0.1,
+    "style": "digits",
+    "profile": "one misconception",
+    "id": "sim097",
+    "guru": [
+     "eq-stop-early"
+    ],
+    "naive": [
+     "eq-stop-early"
+    ],
+    "probes_ok": true,
+    "speech_checks": 0,
+    "turn_confirm": 3,
+    "turns": 23,
+    "naive_turn": 1
+   },
+   {
+    "bugs": [
+     "eq-stop-early"
+    ],
+    "concept": "m-lin-eq",
+    "slip": 0.08,
+    "asr": 0.1,
+    "style": "hinglish",
+    "profile": "one misconception",
+    "id": "sim098",
+    "guru": [
+     "eq-stop-early"
+    ],
+    "naive": [
+     "eq-stop-early"
+    ],
+    "probes_ok": true,
+    "speech_checks": 0,
+    "turn_confirm": 3,
+    "turns": 23,
+    "naive_turn": 1
+   },
+   {
+    "bugs": [
+     "eq-stop-early"
+    ],
+    "concept": "m-lin-eq",
+    "slip": 0.08,
+    "asr": 0.1,
+    "style": "hinglish",
+    "profile": "one misconception",
+    "id": "sim099",
+    "guru": [],
+    "naive": [
+     "eq-stop-early"
+    ],
+    "probes_ok": true,
+    "speech_checks": 0,
+    "turn_confirm": null,
+    "turns": 23,
+    "naive_turn": 1
+   },
+   {
+    "bugs": [
+     "eq-stop-early"
+    ],
+    "concept": "m-lin-eq",
+    "slip": 0.08,
+    "asr": 0.1,
+    "style": "en",
+    "profile": "one misconception",
+    "id": "sim100",
+    "guru": [
+     "eq-stop-early"
+    ],
+    "naive": [
+     "eq-stop-early"
+    ],
+    "probes_ok": true,
+    "speech_checks": 0,
+    "turn_confirm": 5,
+    "turns": 23,
+    "naive_turn": 1
+   },
+   {
+    "bugs": [
+     "eq-stop-early"
+    ],
+    "concept": "m-lin-eq",
+    "slip": 0.08,
+    "asr": 0.1,
+    "style": "en",
+    "profile": "one misconception",
+    "id": "sim101",
+    "guru": [
+     "eq-stop-early"
+    ],
+    "naive": [
+     "eq-stop-early"
+    ],
+    "probes_ok": true,
+    "speech_checks": 1,
+    "turn_confirm": 3,
+    "turns": 23,
+    "naive_turn": 1
+   },
+   {
+    "bugs": [
+     "word-no-sign-change"
+    ],
+    "concept": "m-word",
+    "slip": 0.08,
+    "asr": 0.1,
+    "style": "hinglish",
+    "profile": "one misconception",
+    "id": "sim102",
+    "guru": [
+     "word-no-sign-change"
+    ],
+    "naive": [
+     "word-no-sign-change"
+    ],
+    "probes_ok": true,
+    "speech_checks": 0,
+    "turn_confirm": 3,
+    "turns": 23,
+    "naive_turn": 1
+   },
+   {
+    "bugs": [
+     "word-no-sign-change"
+    ],
+    "concept": "m-word",
+    "slip": 0.08,
+    "asr": 0.1,
+    "style": "en",
+    "profile": "one misconception",
+    "id": "sim103",
+    "guru": [
+     "word-no-sign-change"
+    ],
+    "naive": [
+     "word-no-sign-change"
+    ],
+    "probes_ok": true,
+    "speech_checks": 0,
+    "turn_confirm": 4,
+    "turns": 23,
+    "naive_turn": 1
+   },
+   {
+    "bugs": [
+     "word-no-sign-change"
+    ],
+    "concept": "m-word",
+    "slip": 0.08,
+    "asr": 0.1,
+    "style": "hinglish",
+    "profile": "one misconception",
+    "id": "sim104",
+    "guru": [
+     "word-no-sign-change"
+    ],
+    "naive": [
+     "word-no-sign-change"
+    ],
+    "probes_ok": true,
+    "speech_checks": 0,
+    "turn_confirm": 3,
+    "turns": 23,
+    "naive_turn": 1
+   },
+   {
+    "bugs": [
+     "word-no-sign-change"
+    ],
+    "concept": "m-word",
+    "slip": 0.08,
+    "asr": 0.1,
+    "style": "en",
+    "profile": "one misconception",
+    "id": "sim105",
+    "guru": [
+     "word-no-sign-change"
+    ],
+    "naive": [
+     "word-no-sign-change"
+    ],
+    "probes_ok": true,
+    "speech_checks": 0,
+    "turn_confirm": 3,
+    "turns": 23,
+    "naive_turn": 1
+   },
+   {
+    "bugs": [
+     "word-no-sign-change"
+    ],
+    "concept": "m-word",
+    "slip": 0.08,
+    "asr": 0.1,
+    "style": "hinglish",
+    "profile": "one misconception",
+    "id": "sim106",
+    "guru": [
+     "word-no-sign-change"
+    ],
+    "naive": [
+     "word-no-sign-change"
+    ],
+    "probes_ok": true,
+    "speech_checks": 0,
+    "turn_confirm": 3,
+    "turns": 23,
+    "naive_turn": 1
+   },
+   {
+    "bugs": [
+     "word-no-sign-change"
+    ],
+    "concept": "m-word",
+    "slip": 0.08,
+    "asr": 0.1,
+    "style": "en",
+    "profile": "one misconception",
+    "id": "sim107",
+    "guru": [
+     "word-no-sign-change"
+    ],
+    "naive": [
+     "word-no-sign-change"
+    ],
+    "probes_ok": true,
+    "speech_checks": 1,
+    "turn_confirm": 3,
+    "turns": 23,
+    "naive_turn": 1
+   },
+   {
+    "bugs": [
+     "word-ignore-extra"
+    ],
+    "concept": "m-word",
+    "slip": 0.08,
+    "asr": 0.1,
+    "style": "digits",
+    "profile": "one misconception",
+    "id": "sim108",
+    "guru": [
+     "word-ignore-extra"
+    ],
+    "naive": [
+     "frac-part-to-rest",
+     "word-ignore-extra"
+    ],
+    "probes_ok": true,
+    "speech_checks": 0,
+    "turn_confirm": 3,
+    "turns": 23,
+    "naive_turn": 1
+   },
+   {
+    "bugs": [
+     "word-ignore-extra"
+    ],
+    "concept": "m-word",
+    "slip": 0.08,
+    "asr": 0.1,
+    "style": "digits",
+    "profile": "one misconception",
+    "id": "sim109",
+    "guru": [
+     "word-ignore-extra"
+    ],
+    "naive": [
+     "word-ignore-extra"
+    ],
+    "probes_ok": true,
+    "speech_checks": 0,
+    "turn_confirm": 6,
+    "turns": 23,
+    "naive_turn": 1
+   },
+   {
+    "bugs": [
+     "word-ignore-extra"
+    ],
+    "concept": "m-word",
+    "slip": 0.08,
+    "asr": 0.1,
+    "style": "en",
+    "profile": "one misconception",
+    "id": "sim110",
+    "guru": [
+     "word-ignore-extra"
+    ],
+    "naive": [
+     "word-ignore-extra"
+    ],
+    "probes_ok": true,
+    "speech_checks": 0,
+    "turn_confirm": 3,
+    "turns": 23,
+    "naive_turn": 1
+   },
+   {
+    "bugs": [
+     "word-ignore-extra"
+    ],
+    "concept": "m-word",
+    "slip": 0.08,
+    "asr": 0.1,
+    "style": "en",
+    "profile": "one misconception",
+    "id": "sim111",
+    "guru": [
+     "word-ignore-extra"
+    ],
+    "naive": [
+     "word-ignore-extra"
+    ],
+    "probes_ok": true,
+    "speech_checks": 0,
+    "turn_confirm": 3,
+    "turns": 23,
+    "naive_turn": 1
+   },
+   {
+    "bugs": [
+     "word-ignore-extra"
+    ],
+    "concept": "m-word",
+    "slip": 0.08,
+    "asr": 0.1,
+    "style": "hinglish",
+    "profile": "one misconception",
+    "id": "sim112",
+    "guru": [
+     "word-ignore-extra"
+    ],
+    "naive": [
+     "word-ignore-extra"
+    ],
+    "probes_ok": true,
+    "speech_checks": 0,
+    "turn_confirm": 3,
+    "turns": 23,
+    "naive_turn": 1
+   },
+   {
+    "bugs": [
+     "word-ignore-extra"
+    ],
+    "concept": "m-word",
+    "slip": 0.08,
+    "asr": 0.1,
+    "style": "hinglish",
+    "profile": "one misconception",
+    "id": "sim113",
+    "guru": [
+     "word-ignore-extra"
+    ],
+    "naive": [
+     "word-ignore-extra"
+    ],
+    "probes_ok": true,
+    "speech_checks": 0,
+    "turn_confirm": 3,
+    "turns": 23,
+    "naive_turn": 1
+   },
+   {
+    "bugs": [
+     "equiv-add"
+    ],
+    "concept": "m-frac-equiv",
+    "slip": 0.08,
+    "asr": 0.1,
+    "style": "digits",
+    "profile": "one misconception",
+    "id": "sim114",
+    "guru": [
+     "equiv-add"
+    ],
+    "naive": [
+     "equiv-add"
+    ],
+    "probes_ok": true,
+    "speech_checks": 1,
+    "turn_confirm": 3,
+    "turns": 23,
+    "naive_turn": 1
+   },
+   {
+    "bugs": [
+     "equiv-add"
+    ],
+    "concept": "m-frac-equiv",
+    "slip": 0.08,
+    "asr": 0.1,
+    "style": "digits",
+    "profile": "one misconception",
+    "id": "sim115",
+    "guru": [
+     "equiv-add"
+    ],
+    "naive": [
+     "equiv-add"
+    ],
+    "probes_ok": true,
+    "speech_checks": 0,
+    "turn_confirm": 5,
+    "turns": 23,
+    "naive_turn": 2
+   },
+   {
+    "bugs": [
+     "equiv-add"
+    ],
+    "concept": "m-frac-equiv",
+    "slip": 0.08,
+    "asr": 0.1,
+    "style": "hinglish",
+    "profile": "one misconception",
+    "id": "sim116",
+    "guru": [
+     "equiv-add"
+    ],
+    "naive": [
+     "equiv-add"
+    ],
+    "probes_ok": true,
+    "speech_checks": 0,
+    "turn_confirm": 3,
+    "turns": 23,
+    "naive_turn": 1
+   },
+   {
+    "bugs": [
+     "equiv-add"
+    ],
+    "concept": "m-frac-equiv",
+    "slip": 0.08,
+    "asr": 0.1,
+    "style": "hinglish",
+    "profile": "one misconception",
+    "id": "sim117",
+    "guru": [
+     "equiv-add"
+    ],
+    "naive": [
+     "equiv-add"
+    ],
+    "probes_ok": true,
+    "speech_checks": 0,
+    "turn_confirm": 3,
+    "turns": 23,
+    "naive_turn": 1
+   },
+   {
+    "bugs": [
+     "equiv-add"
+    ],
+    "concept": "m-frac-equiv",
+    "slip": 0.08,
+    "asr": 0.1,
+    "style": "en",
+    "profile": "one misconception",
+    "id": "sim118",
+    "guru": [
+     "equiv-add"
+    ],
+    "naive": [
+     "equiv-add"
+    ],
+    "probes_ok": true,
+    "speech_checks": 0,
+    "turn_confirm": 3,
+    "turns": 23,
+    "naive_turn": 1
+   },
+   {
+    "bugs": [
+     "equiv-add"
+    ],
+    "concept": "m-frac-equiv",
+    "slip": 0.08,
+    "asr": 0.1,
+    "style": "hinglish",
+    "profile": "one misconception",
+    "id": "sim119",
+    "guru": [
+     "equiv-add"
+    ],
+    "naive": [
+     "equiv-add"
+    ],
+    "probes_ok": true,
+    "speech_checks": 0,
+    "turn_confirm": 5,
+    "turns": 23,
+    "naive_turn": 1
+   },
+   {
+    "bugs": [
+     "frac-part-to-rest"
+    ],
+    "concept": "m-frac-concept",
+    "slip": 0.08,
+    "asr": 0.1,
+    "style": "hinglish",
+    "profile": "one misconception",
+    "id": "sim120",
+    "guru": [
+     "frac-part-to-rest"
+    ],
+    "naive": [
+     "frac-part-to-rest"
+    ],
+    "probes_ok": true,
+    "speech_checks": 0,
+    "turn_confirm": 3,
+    "turns": 23,
+    "naive_turn": 1
+   },
+   {
+    "bugs": [
+     "frac-part-to-rest"
+    ],
+    "concept": "m-frac-concept",
+    "slip": 0.08,
+    "asr": 0.1,
+    "style": "hinglish",
+    "profile": "one misconception",
+    "id": "sim121",
+    "guru": [
+     "frac-part-to-rest"
+    ],
+    "naive": [
+     "frac-part-to-rest"
+    ],
+    "probes_ok": true,
+    "speech_checks": 0,
+    "turn_confirm": 7,
+    "turns": 23,
+    "naive_turn": 2
+   },
+   {
+    "bugs": [
+     "frac-part-to-rest"
+    ],
+    "concept": "m-frac-concept",
+    "slip": 0.08,
+    "asr": 0.1,
+    "style": "en",
+    "profile": "one misconception",
+    "id": "sim122",
+    "guru": [
+     "frac-part-to-rest"
+    ],
+    "naive": [
+     "frac-part-to-rest"
+    ],
+    "probes_ok": true,
+    "speech_checks": 0,
+    "turn_confirm": 3,
+    "turns": 23,
+    "naive_turn": 1
+   },
+   {
+    "bugs": [
+     "frac-part-to-rest"
+    ],
+    "concept": "m-frac-concept",
+    "slip": 0.08,
+    "asr": 0.1,
+    "style": "en",
+    "profile": "one misconception",
+    "id": "sim123",
+    "guru": [
+     "frac-part-to-rest"
+    ],
+    "naive": [
+     "frac-part-to-rest"
+    ],
+    "probes_ok": true,
+    "speech_checks": 0,
+    "turn_confirm": 3,
+    "turns": 23,
+    "naive_turn": 1
+   },
+   {
+    "bugs": [
+     "frac-part-to-rest"
+    ],
+    "concept": "m-frac-concept",
+    "slip": 0.08,
+    "asr": 0.1,
+    "style": "hinglish",
+    "profile": "one misconception",
+    "id": "sim124",
+    "guru": [
+     "frac-part-to-rest"
+    ],
+    "naive": [
+     "frac-part-to-rest"
+    ],
+    "probes_ok": true,
+    "speech_checks": 0,
+    "turn_confirm": 3,
+    "turns": 23,
+    "naive_turn": 1
+   },
+   {
+    "bugs": [
+     "frac-part-to-rest"
+    ],
+    "concept": "m-frac-concept",
+    "slip": 0.08,
+    "asr": 0.1,
+    "style": "en",
+    "profile": "one misconception",
+    "id": "sim125",
+    "guru": [
+     "frac-part-to-rest"
+    ],
+    "naive": [
+     "frac-part-to-rest"
+    ],
+    "probes_ok": true,
+    "speech_checks": 0,
+    "turn_confirm": 3,
+    "turns": 23,
+    "naive_turn": 1
+   },
+   {
+    "bugs": [],
+    "concept": "m-lin-eq",
+    "slip": 0.08,
+    "asr": 0.1,
+    "style": "digits",
+    "profile": "no misconception",
+    "id": "sim126",
+    "guru": [],
+    "naive": [],
+    "probes_ok": true,
+    "speech_checks": 0,
+    "turn_confirm": null,
+    "turns": 23,
+    "naive_turn": null
+   },
+   {
+    "bugs": [],
+    "concept": "m-pct-change",
+    "slip": 0.08,
+    "asr": 0.1,
+    "style": "en",
+    "profile": "no misconception",
+    "id": "sim127",
+    "guru": [],
+    "naive": [],
+    "probes_ok": true,
+    "speech_checks": 0,
+    "turn_confirm": null,
+    "turns": 23,
+    "naive_turn": null
+   },
+   {
+    "bugs": [],
+    "concept": "m-frac-div",
+    "slip": 0.08,
+    "asr": 0.1,
+    "style": "hinglish",
+    "profile": "no misconception",
+    "id": "sim128",
+    "guru": [],
+    "naive": [],
+    "probes_ok": true,
+    "speech_checks": 0,
+    "turn_confirm": null,
+    "turns": 23,
+    "naive_turn": null
+   },
+   {
+    "bugs": [],
+    "concept": "m-frac-concept",
+    "slip": 0.08,
+    "asr": 0.1,
+    "style": "en",
+    "profile": "no misconception",
+    "id": "sim129",
+    "guru": [],
+    "naive": [],
+    "probes_ok": true,
+    "speech_checks": 0,
+    "turn_confirm": null,
+    "turns": 23,
+    "naive_turn": null
+   },
+   {
+    "bugs": [],
+    "concept": "m-frac-add",
+    "slip": 0.08,
+    "asr": 0.1,
+    "style": "digits",
+    "profile": "no misconception",
+    "id": "sim130",
+    "guru": [],
+    "naive": [],
+    "probes_ok": true,
+    "speech_checks": 0,
+    "turn_confirm": null,
+    "turns": 23,
+    "naive_turn": null
+   },
+   {
+    "bugs": [],
+    "concept": "m-frac-mul",
+    "slip": 0.08,
+    "asr": 0.1,
+    "style": "digits",
+    "profile": "no misconception",
+    "id": "sim131",
+    "guru": [],
+    "naive": [
+     "mul-keep-den"
+    ],
+    "probes_ok": true,
+    "speech_checks": 0,
+    "turn_confirm": null,
+    "turns": 23,
+    "naive_turn": 1
+   },
+   {
+    "bugs": [],
+    "concept": "m-frac-equiv",
+    "slip": 0.08,
+    "asr": 0.1,
+    "style": "en",
+    "profile": "no misconception",
+    "id": "sim132",
+    "guru": [],
+    "naive": [],
+    "probes_ok": true,
+    "speech_checks": 0,
+    "turn_confirm": null,
+    "turns": 23,
+    "naive_turn": null
+   },
+   {
+    "bugs": [],
+    "concept": "m-pct",
+    "slip": 0.08,
+    "asr": 0.1,
+    "style": "en",
+    "profile": "no misconception",
+    "id": "sim133",
+    "guru": [],
+    "naive": [],
+    "probes_ok": true,
+    "speech_checks": 0,
+    "turn_confirm": null,
+    "turns": 23,
+    "naive_turn": null
+   },
+   {
+    "bugs": [],
+    "concept": "m-frac-concept",
+    "slip": 0.08,
+    "asr": 0.1,
+    "style": "digits",
+    "profile": "no misconception",
+    "id": "sim134",
+    "guru": [],
+    "naive": [],
+    "probes_ok": true,
+    "speech_checks": 0,
+    "turn_confirm": null,
+    "turns": 23,
+    "naive_turn": null
+   },
+   {
+    "bugs": [],
+    "concept": "m-pct-change",
+    "slip": 0.08,
+    "asr": 0.1,
+    "style": "en",
+    "profile": "no misconception",
+    "id": "sim135",
+    "guru": [],
+    "naive": [],
+    "probes_ok": true,
+    "speech_checks": 1,
+    "turn_confirm": null,
+    "turns": 23,
+    "naive_turn": null
+   },
+   {
+    "bugs": [],
+    "concept": "m-word",
+    "slip": 0.08,
+    "asr": 0.1,
+    "style": "en",
+    "profile": "no misconception",
+    "id": "sim136",
+    "guru": [],
+    "naive": [],
+    "probes_ok": true,
+    "speech_checks": 0,
+    "turn_confirm": null,
+    "turns": 23,
+    "naive_turn": null
+   },
+   {
+    "bugs": [],
+    "concept": "m-frac-div",
+    "slip": 0.08,
+    "asr": 0.1,
+    "style": "en",
+    "profile": "no misconception",
+    "id": "sim137",
+    "guru": [],
+    "naive": [],
+    "probes_ok": true,
+    "speech_checks": 0,
+    "turn_confirm": null,
+    "turns": 23,
+    "naive_turn": null
+   },
+   {
+    "bugs": [],
+    "concept": "m-word",
+    "slip": 0.08,
+    "asr": 0.1,
+    "style": "en",
+    "profile": "no misconception",
+    "id": "sim138",
+    "guru": [],
+    "naive": [],
+    "probes_ok": true,
+    "speech_checks": 0,
+    "turn_confirm": null,
+    "turns": 23,
+    "naive_turn": null
+   },
+   {
+    "bugs": [],
+    "concept": "m-pct",
+    "slip": 0.08,
+    "asr": 0.1,
+    "style": "en",
+    "profile": "no misconception",
+    "id": "sim139",
+    "guru": [],
+    "naive": [],
+    "probes_ok": true,
+    "speech_checks": 0,
+    "turn_confirm": null,
+    "turns": 23,
+    "naive_turn": null
+   },
+   {
+    "bugs": [],
+    "concept": "m-pct",
+    "slip": 0.08,
+    "asr": 0.1,
+    "style": "digits",
+    "profile": "no misconception",
+    "id": "sim140",
+    "guru": [],
+    "naive": [],
+    "probes_ok": true,
+    "speech_checks": 0,
+    "turn_confirm": null,
+    "turns": 23,
+    "naive_turn": null
+   },
+   {
+    "bugs": [],
+    "concept": "m-frac-div",
+    "slip": 0.08,
+    "asr": 0.1,
+    "style": "digits",
+    "profile": "no misconception",
+    "id": "sim141",
+    "guru": [],
+    "naive": [],
+    "probes_ok": true,
+    "speech_checks": 0,
+    "turn_confirm": null,
+    "turns": 23,
+    "naive_turn": null
+   },
+   {
+    "bugs": [],
+    "concept": "m-frac-div",
+    "slip": 0.08,
+    "asr": 0.1,
+    "style": "digits",
+    "profile": "no misconception",
+    "id": "sim142",
+    "guru": [],
+    "naive": [],
+    "probes_ok": true,
+    "speech_checks": 0,
+    "turn_confirm": null,
+    "turns": 23,
+    "naive_turn": null
+   },
+   {
+    "bugs": [],
+    "concept": "m-frac-equiv",
+    "slip": 0.08,
+    "asr": 0.1,
+    "style": "hinglish",
+    "profile": "no misconception",
+    "id": "sim143",
+    "guru": [],
+    "naive": [],
+    "probes_ok": true,
+    "speech_checks": 0,
+    "turn_confirm": null,
+    "turns": 23,
+    "naive_turn": null
+   },
+   {
+    "bugs": [],
+    "concept": "m-frac-equiv",
+    "slip": 0.08,
+    "asr": 0.1,
+    "style": "digits",
+    "profile": "no misconception",
+    "id": "sim144",
+    "guru": [],
+    "naive": [],
+    "probes_ok": true,
+    "speech_checks": 0,
+    "turn_confirm": null,
+    "turns": 23,
+    "naive_turn": null
+   },
+   {
+    "bugs": [],
+    "concept": "m-pct-change",
+    "slip": 0.08,
+    "asr": 0.1,
+    "style": "hinglish",
+    "profile": "no misconception",
+    "id": "sim145",
+    "guru": [],
+    "naive": [],
+    "probes_ok": true,
+    "speech_checks": 0,
+    "turn_confirm": null,
+    "turns": 22,
+    "naive_turn": null
+   },
+   {
+    "bugs": [],
+    "concept": "m-frac-div",
+    "slip": 0.08,
+    "asr": 0.1,
+    "style": "en",
+    "profile": "no misconception",
+    "id": "sim146",
+    "guru": [],
+    "naive": [],
+    "probes_ok": true,
+    "speech_checks": 0,
+    "turn_confirm": null,
+    "turns": 22,
+    "naive_turn": null
+   },
+   {
+    "bugs": [],
+    "concept": "m-frac-mul",
+    "slip": 0.08,
+    "asr": 0.1,
+    "style": "digits",
+    "profile": "no misconception",
+    "id": "sim147",
+    "guru": [],
+    "naive": [],
+    "probes_ok": true,
+    "speech_checks": 1,
+    "turn_confirm": null,
+    "turns": 23,
+    "naive_turn": null
+   },
+   {
+    "bugs": [],
+    "concept": "m-frac-div",
+    "slip": 0.08,
+    "asr": 0.1,
+    "style": "en",
+    "profile": "no misconception",
+    "id": "sim148",
+    "guru": [],
+    "naive": [],
+    "probes_ok": true,
+    "speech_checks": 0,
+    "turn_confirm": null,
+    "turns": 23,
+    "naive_turn": null
+   },
+   {
+    "bugs": [],
+    "concept": "m-word",
+    "slip": 0.08,
+    "asr": 0.1,
+    "style": "en",
+    "profile": "no misconception",
+    "id": "sim149",
+    "guru": [],
+    "naive": [],
+    "probes_ok": true,
+    "speech_checks": 0,
+    "turn_confirm": null,
+    "turns": 23,
+    "naive_turn": null
+   },
+   {
+    "bugs": [],
+    "concept": "m-lin-eq",
+    "slip": 0.08,
+    "asr": 0.1,
+    "style": "digits",
+    "profile": "no misconception",
+    "id": "sim150",
+    "guru": [],
+    "naive": [],
+    "probes_ok": true,
+    "speech_checks": 1,
+    "turn_confirm": null,
+    "turns": 23,
+    "naive_turn": null
+   },
+   {
+    "bugs": [],
+    "concept": "m-word",
+    "slip": 0.08,
+    "asr": 0.1,
+    "style": "hinglish",
+    "profile": "no misconception",
+    "id": "sim151",
+    "guru": [],
+    "naive": [],
+    "probes_ok": true,
+    "speech_checks": 0,
+    "turn_confirm": null,
+    "turns": 23,
+    "naive_turn": null
+   },
+   {
+    "bugs": [],
+    "concept": "m-frac-add",
+    "slip": 0.08,
+    "asr": 0.1,
+    "style": "en",
+    "profile": "no misconception",
+    "id": "sim152",
+    "guru": [],
+    "naive": [],
+    "probes_ok": true,
+    "speech_checks": 0,
+    "turn_confirm": null,
+    "turns": 23,
+    "naive_turn": null
+   },
+   {
+    "bugs": [],
+    "concept": "m-word",
+    "slip": 0.08,
+    "asr": 0.1,
+    "style": "en",
+    "profile": "no misconception",
+    "id": "sim153",
+    "guru": [],
+    "naive": [],
+    "probes_ok": true,
+    "speech_checks": 0,
+    "turn_confirm": null,
+    "turns": 23,
+    "naive_turn": null
+   },
+   {
+    "bugs": [],
+    "concept": "m-pct",
+    "slip": 0.08,
+    "asr": 0.1,
+    "style": "en",
+    "profile": "no misconception",
+    "id": "sim154",
+    "guru": [],
+    "naive": [],
+    "probes_ok": true,
+    "speech_checks": 0,
+    "turn_confirm": null,
+    "turns": 22,
+    "naive_turn": null
+   },
+   {
+    "bugs": [],
+    "concept": "m-pct",
+    "slip": 0.08,
+    "asr": 0.1,
+    "style": "digits",
+    "profile": "no misconception",
+    "id": "sim155",
+    "guru": [],
+    "naive": [
+     "word-ignore-extra"
+    ],
+    "probes_ok": true,
+    "speech_checks": 0,
+    "turn_confirm": null,
+    "turns": 23,
+    "naive_turn": 14
+   },
+   {
+    "bugs": [],
+    "concept": "m-pct-change",
+    "slip": 0.08,
+    "asr": 0.1,
+    "style": "hinglish",
+    "profile": "no misconception",
+    "id": "sim156",
+    "guru": [],
+    "naive": [
+     "eq-subtract-coefficient"
+    ],
+    "probes_ok": true,
+    "speech_checks": 0,
+    "turn_confirm": null,
+    "turns": 23,
+    "naive_turn": 10
+   },
+   {
+    "bugs": [],
+    "concept": "m-pct",
+    "slip": 0.08,
+    "asr": 0.1,
+    "style": "digits",
+    "profile": "no misconception",
+    "id": "sim157",
+    "guru": [],
+    "naive": [],
+    "probes_ok": true,
+    "speech_checks": 0,
+    "turn_confirm": null,
+    "turns": 22,
+    "naive_turn": null
+   },
+   {
+    "bugs": [],
+    "concept": "m-frac-equiv",
+    "slip": 0.08,
+    "asr": 0.1,
+    "style": "digits",
+    "profile": "no misconception",
+    "id": "sim158",
+    "guru": [],
+    "naive": [],
+    "probes_ok": true,
+    "speech_checks": 0,
+    "turn_confirm": null,
+    "turns": 23,
+    "naive_turn": null
+   },
+   {
+    "bugs": [],
+    "concept": "m-frac-equiv",
+    "slip": 0.08,
+    "asr": 0.1,
+    "style": "en",
+    "profile": "no misconception",
+    "id": "sim159",
+    "guru": [],
+    "naive": [],
+    "probes_ok": true,
+    "speech_checks": 0,
+    "turn_confirm": null,
+    "turns": 23,
+    "naive_turn": null
+   },
+   {
+    "bugs": [],
+    "concept": "m-frac-div",
+    "slip": 0.08,
+    "asr": 0.1,
+    "style": "digits",
+    "profile": "no misconception",
+    "id": "sim160",
+    "guru": [],
+    "naive": [],
+    "probes_ok": true,
+    "speech_checks": 1,
+    "turn_confirm": null,
+    "turns": 23,
+    "naive_turn": null
+   },
+   {
+    "bugs": [],
+    "concept": "m-lin-eq",
+    "slip": 0.08,
+    "asr": 0.1,
+    "style": "hinglish",
+    "profile": "no misconception",
+    "id": "sim161",
+    "guru": [],
+    "naive": [],
+    "probes_ok": true,
+    "speech_checks": 0,
+    "turn_confirm": null,
+    "turns": 23,
+    "naive_turn": null
+   },
+   {
+    "bugs": [],
+    "concept": "m-frac-add",
+    "slip": 0.08,
+    "asr": 0.1,
+    "style": "digits",
+    "profile": "no misconception",
+    "id": "sim162",
+    "guru": [],
+    "naive": [],
+    "probes_ok": true,
+    "speech_checks": 0,
+    "turn_confirm": null,
+    "turns": 22,
+    "naive_turn": null
+   },
+   {
+    "bugs": [],
+    "concept": "m-frac-add",
+    "slip": 0.08,
+    "asr": 0.1,
+    "style": "hinglish",
+    "profile": "no misconception",
+    "id": "sim163",
+    "guru": [],
+    "naive": [],
+    "probes_ok": true,
+    "speech_checks": 0,
+    "turn_confirm": null,
+    "turns": 23,
+    "naive_turn": null
+   },
+   {
+    "bugs": [],
+    "concept": "m-frac-div",
+    "slip": 0.08,
+    "asr": 0.1,
+    "style": "hinglish",
+    "profile": "no misconception",
+    "id": "sim164",
+    "guru": [],
+    "naive": [],
+    "probes_ok": true,
+    "speech_checks": 0,
+    "turn_confirm": null,
+    "turns": 22,
+    "naive_turn": null
+   },
+   {
+    "bugs": [],
+    "concept": "m-frac-concept",
+    "slip": 0.08,
+    "asr": 0.1,
+    "style": "en",
+    "profile": "no misconception",
+    "id": "sim165",
+    "guru": [],
+    "naive": [],
+    "probes_ok": true,
+    "speech_checks": 0,
+    "turn_confirm": null,
+    "turns": 23,
+    "naive_turn": null
+   },
+   {
+    "bugs": [],
+    "concept": "m-frac-add",
+    "slip": 0.25,
+    "asr": 0.35,
+    "style": "digits",
+    "profile": "no misconception, noisy (slips + mishearing)",
+    "id": "sim166",
+    "guru": [],
+    "naive": [
+     "mul-keep-den"
+    ],
+    "probes_ok": true,
+    "speech_checks": 0,
+    "turn_confirm": null,
+    "turns": 23,
+    "naive_turn": 8
+   },
+   {
+    "bugs": [],
+    "concept": "m-frac-equiv",
+    "slip": 0.25,
+    "asr": 0.35,
+    "style": "hinglish",
+    "profile": "no misconception, noisy (slips + mishearing)",
+    "id": "sim167",
+    "guru": [],
+    "naive": [],
+    "probes_ok": true,
+    "speech_checks": 0,
+    "turn_confirm": null,
+    "turns": 23,
+    "naive_turn": null
+   },
+   {
+    "bugs": [],
+    "concept": "m-pct",
+    "slip": 0.25,
+    "asr": 0.35,
+    "style": "digits",
+    "profile": "no misconception, noisy (slips + mishearing)",
+    "id": "sim168",
+    "guru": [],
+    "naive": [],
+    "probes_ok": true,
+    "speech_checks": 1,
+    "turn_confirm": null,
+    "turns": 23,
+    "naive_turn": null
+   },
+   {
+    "bugs": [],
+    "concept": "m-frac-mul",
+    "slip": 0.25,
+    "asr": 0.35,
+    "style": "en",
+    "profile": "no misconception, noisy (slips + mishearing)",
+    "id": "sim169",
+    "guru": [],
+    "naive": [],
+    "probes_ok": true,
+    "speech_checks": 1,
+    "turn_confirm": null,
+    "turns": 23,
+    "naive_turn": null
+   },
+   {
+    "bugs": [],
+    "concept": "m-lin-eq",
+    "slip": 0.25,
+    "asr": 0.35,
+    "style": "en",
+    "profile": "no misconception, noisy (slips + mishearing)",
+    "id": "sim170",
+    "guru": [],
+    "naive": [],
+    "probes_ok": true,
+    "speech_checks": 0,
+    "turn_confirm": null,
+    "turns": 23,
+    "naive_turn": null
+   },
+   {
+    "bugs": [],
+    "concept": "m-frac-concept",
+    "slip": 0.25,
+    "asr": 0.35,
+    "style": "digits",
+    "profile": "no misconception, noisy (slips + mishearing)",
+    "id": "sim171",
+    "guru": [],
+    "naive": [],
+    "probes_ok": true,
+    "speech_checks": 0,
+    "turn_confirm": null,
+    "turns": 23,
+    "naive_turn": null
+   },
+   {
+    "bugs": [],
+    "concept": "m-pct-change",
+    "slip": 0.25,
+    "asr": 0.35,
+    "style": "en",
+    "profile": "no misconception, noisy (slips + mishearing)",
+    "id": "sim172",
+    "guru": [],
+    "naive": [],
+    "probes_ok": true,
+    "speech_checks": 0,
+    "turn_confirm": null,
+    "turns": 22,
+    "naive_turn": null
+   },
+   {
+    "bugs": [],
+    "concept": "m-pct-change",
+    "slip": 0.25,
+    "asr": 0.35,
+    "style": "en",
+    "profile": "no misconception, noisy (slips + mishearing)",
+    "id": "sim173",
+    "guru": [],
+    "naive": [],
+    "probes_ok": true,
+    "speech_checks": 2,
+    "turn_confirm": null,
+    "turns": 23,
+    "naive_turn": null
+   },
+   {
+    "bugs": [],
+    "concept": "m-frac-mul",
+    "slip": 0.25,
+    "asr": 0.35,
+    "style": "digits",
+    "profile": "no misconception, noisy (slips + mishearing)",
+    "id": "sim174",
+    "guru": [],
+    "naive": [],
+    "probes_ok": true,
+    "speech_checks": 0,
+    "turn_confirm": null,
+    "turns": 23,
+    "naive_turn": null
+   },
+   {
+    "bugs": [],
+    "concept": "m-frac-div",
+    "slip": 0.25,
+    "asr": 0.35,
+    "style": "digits",
+    "profile": "no misconception, noisy (slips + mishearing)",
+    "id": "sim175",
+    "guru": [],
+    "naive": [],
+    "probes_ok": true,
+    "speech_checks": 0,
+    "turn_confirm": null,
+    "turns": 23,
+    "naive_turn": null
+   },
+   {
+    "bugs": [],
+    "concept": "m-lin-eq",
+    "slip": 0.25,
+    "asr": 0.35,
+    "style": "hinglish",
+    "profile": "no misconception, noisy (slips + mishearing)",
+    "id": "sim176",
+    "guru": [],
+    "naive": [],
+    "probes_ok": true,
+    "speech_checks": 1,
+    "turn_confirm": null,
+    "turns": 23,
+    "naive_turn": null
+   },
+   {
+    "bugs": [],
+    "concept": "m-frac-mul",
+    "slip": 0.25,
+    "asr": 0.35,
+    "style": "en",
+    "profile": "no misconception, noisy (slips + mishearing)",
+    "id": "sim177",
+    "guru": [],
+    "naive": [],
+    "probes_ok": true,
+    "speech_checks": 0,
+    "turn_confirm": null,
+    "turns": 23,
+    "naive_turn": null
+   },
+   {
+    "bugs": [],
+    "concept": "m-frac-div",
+    "slip": 0.25,
+    "asr": 0.35,
+    "style": "hinglish",
+    "profile": "no misconception, noisy (slips + mishearing)",
+    "id": "sim178",
+    "guru": [],
+    "naive": [],
+    "probes_ok": true,
+    "speech_checks": 0,
+    "turn_confirm": null,
+    "turns": 23,
+    "naive_turn": null
+   },
+   {
+    "bugs": [],
+    "concept": "m-frac-add",
+    "slip": 0.25,
+    "asr": 0.35,
+    "style": "digits",
+    "profile": "no misconception, noisy (slips + mishearing)",
+    "id": "sim179",
+    "guru": [],
+    "naive": [],
+    "probes_ok": true,
+    "speech_checks": 1,
+    "turn_confirm": null,
+    "turns": 23,
+    "naive_turn": null
+   },
+   {
+    "bugs": [],
+    "concept": "m-word",
+    "slip": 0.25,
+    "asr": 0.35,
+    "style": "en",
+    "profile": "no misconception, noisy (slips + mishearing)",
+    "id": "sim180",
+    "guru": [],
+    "naive": [],
+    "probes_ok": true,
+    "speech_checks": 0,
+    "turn_confirm": null,
+    "turns": 23,
+    "naive_turn": null
+   },
+   {
+    "bugs": [],
+    "concept": "m-frac-div",
+    "slip": 0.25,
+    "asr": 0.35,
+    "style": "hinglish",
+    "profile": "no misconception, noisy (slips + mishearing)",
+    "id": "sim181",
+    "guru": [],
+    "naive": [],
+    "probes_ok": true,
+    "speech_checks": 1,
+    "turn_confirm": null,
+    "turns": 23,
+    "naive_turn": null
+   },
+   {
+    "bugs": [],
+    "concept": "m-word",
+    "slip": 0.25,
+    "asr": 0.35,
+    "style": "digits",
+    "profile": "no misconception, noisy (slips + mishearing)",
+    "id": "sim182",
+    "guru": [],
+    "naive": [],
+    "probes_ok": true,
+    "speech_checks": 0,
+    "turn_confirm": null,
+    "turns": 23,
+    "naive_turn": null
+   },
+   {
+    "bugs": [],
+    "concept": "m-word",
+    "slip": 0.25,
+    "asr": 0.35,
+    "style": "en",
+    "profile": "no misconception, noisy (slips + mishearing)",
+    "id": "sim183",
+    "guru": [],
+    "naive": [],
+    "probes_ok": true,
+    "speech_checks": 0,
+    "turn_confirm": null,
+    "turns": 23,
+    "naive_turn": null
+   },
+   {
+    "bugs": [],
+    "concept": "m-frac-concept",
+    "slip": 0.25,
+    "asr": 0.35,
+    "style": "hinglish",
+    "profile": "no misconception, noisy (slips + mishearing)",
+    "id": "sim184",
+    "guru": [],
+    "naive": [],
+    "probes_ok": true,
+    "speech_checks": 1,
+    "turn_confirm": null,
+    "turns": 23,
+    "naive_turn": null
+   },
+   {
+    "bugs": [],
+    "concept": "m-frac-mul",
+    "slip": 0.25,
+    "asr": 0.35,
+    "style": "hinglish",
+    "profile": "no misconception, noisy (slips + mishearing)",
+    "id": "sim185",
+    "guru": [],
+    "naive": [
+     "mul-keep-den"
+    ],
+    "probes_ok": true,
+    "speech_checks": 1,
+    "turn_confirm": null,
+    "turns": 23,
+    "naive_turn": 1
+   },
+   {
+    "bugs": [],
+    "concept": "m-lin-eq",
+    "slip": 0.25,
+    "asr": 0.35,
+    "style": "digits",
+    "profile": "no misconception, noisy (slips + mishearing)",
+    "id": "sim186",
+    "guru": [],
+    "naive": [
+     "eq-no-sign-change"
+    ],
+    "probes_ok": true,
+    "speech_checks": 0,
+    "turn_confirm": null,
+    "turns": 23,
+    "naive_turn": 1
+   },
+   {
+    "bugs": [],
+    "concept": "m-lin-eq",
+    "slip": 0.25,
+    "asr": 0.35,
+    "style": "digits",
+    "profile": "no misconception, noisy (slips + mishearing)",
+    "id": "sim187",
+    "guru": [],
+    "naive": [],
+    "probes_ok": true,
+    "speech_checks": 0,
+    "turn_confirm": null,
+    "turns": 23,
+    "naive_turn": null
+   },
+   {
+    "bugs": [],
+    "concept": "m-word",
+    "slip": 0.25,
+    "asr": 0.35,
+    "style": "hinglish",
+    "profile": "no misconception, noisy (slips + mishearing)",
+    "id": "sim188",
+    "guru": [],
+    "naive": [
+     "word-ignore-extra"
+    ],
+    "probes_ok": true,
+    "speech_checks": 0,
+    "turn_confirm": null,
+    "turns": 23,
+    "naive_turn": 1
+   },
+   {
+    "bugs": [],
+    "concept": "m-word",
+    "slip": 0.25,
+    "asr": 0.35,
+    "style": "en",
+    "profile": "no misconception, noisy (slips + mishearing)",
+    "id": "sim189",
+    "guru": [],
+    "naive": [
+     "frac-part-to-rest"
+    ],
+    "probes_ok": true,
+    "speech_checks": 1,
+    "turn_confirm": null,
+    "turns": 23,
+    "naive_turn": 15
+   },
+   {
+    "bugs": [],
+    "concept": "m-frac-equiv",
+    "slip": 0.25,
+    "asr": 0.35,
+    "style": "hinglish",
+    "profile": "no misconception, noisy (slips + mishearing)",
+    "id": "sim190",
+    "guru": [],
+    "naive": [],
+    "probes_ok": true,
+    "speech_checks": 0,
+    "turn_confirm": null,
+    "turns": 23,
+    "naive_turn": null
+   },
+   {
+    "bugs": [],
+    "concept": "m-frac-equiv",
+    "slip": 0.25,
+    "asr": 0.35,
+    "style": "digits",
+    "profile": "no misconception, noisy (slips + mishearing)",
+    "id": "sim191",
+    "guru": [],
+    "naive": [],
+    "probes_ok": true,
+    "speech_checks": 0,
+    "turn_confirm": null,
+    "turns": 23,
+    "naive_turn": null
+   },
+   {
+    "bugs": [],
+    "concept": "m-pct",
+    "slip": 0.25,
+    "asr": 0.35,
+    "style": "hinglish",
+    "profile": "no misconception, noisy (slips + mishearing)",
+    "id": "sim192",
+    "guru": [],
+    "naive": [],
+    "probes_ok": true,
+    "speech_checks": 2,
+    "turn_confirm": null,
+    "turns": 23,
+    "naive_turn": null
+   },
+   {
+    "bugs": [],
+    "concept": "m-frac-equiv",
+    "slip": 0.25,
+    "asr": 0.35,
+    "style": "digits",
+    "profile": "no misconception, noisy (slips + mishearing)",
+    "id": "sim193",
+    "guru": [],
+    "naive": [],
+    "probes_ok": true,
+    "speech_checks": 0,
+    "turn_confirm": null,
+    "turns": 23,
+    "naive_turn": null
+   },
+   {
+    "bugs": [],
+    "concept": "m-word",
+    "slip": 0.25,
+    "asr": 0.35,
+    "style": "en",
+    "profile": "no misconception, noisy (slips + mishearing)",
+    "id": "sim194",
+    "guru": [],
+    "naive": [],
+    "probes_ok": true,
+    "speech_checks": 0,
+    "turn_confirm": null,
+    "turns": 23,
+    "naive_turn": null
+   },
+   {
+    "bugs": [],
+    "concept": "m-lin-eq",
+    "slip": 0.25,
+    "asr": 0.35,
+    "style": "hinglish",
+    "profile": "no misconception, noisy (slips + mishearing)",
+    "id": "sim195",
+    "guru": [],
+    "naive": [],
+    "probes_ok": true,
+    "speech_checks": 1,
+    "turn_confirm": null,
+    "turns": 23,
+    "naive_turn": null
+   },
+   {
+    "bugs": [],
+    "concept": "m-frac-add",
+    "slip": 0.25,
+    "asr": 0.35,
+    "style": "digits",
+    "profile": "no misconception, noisy (slips + mishearing)",
+    "id": "sim196",
+    "guru": [],
+    "naive": [],
+    "probes_ok": true,
+    "speech_checks": 1,
+    "turn_confirm": null,
+    "turns": 23,
+    "naive_turn": null
+   },
+   {
+    "bugs": [],
+    "concept": "m-frac-mul",
+    "slip": 0.25,
+    "asr": 0.35,
+    "style": "en",
+    "profile": "no misconception, noisy (slips + mishearing)",
+    "id": "sim197",
+    "guru": [],
+    "naive": [],
+    "probes_ok": true,
+    "speech_checks": 0,
+    "turn_confirm": null,
+    "turns": 23,
+    "naive_turn": null
+   },
+   {
+    "bugs": [],
+    "concept": "m-frac-mul",
+    "slip": 0.25,
+    "asr": 0.35,
+    "style": "digits",
+    "profile": "no misconception, noisy (slips + mishearing)",
+    "id": "sim198",
+    "guru": [],
+    "naive": [],
+    "probes_ok": true,
+    "speech_checks": 0,
+    "turn_confirm": null,
+    "turns": 23,
+    "naive_turn": null
+   },
+   {
+    "bugs": [],
+    "concept": "m-lin-eq",
+    "slip": 0.25,
+    "asr": 0.35,
+    "style": "en",
+    "profile": "no misconception, noisy (slips + mishearing)",
+    "id": "sim199",
+    "guru": [],
+    "naive": [],
+    "probes_ok": true,
+    "speech_checks": 2,
+    "turn_confirm": null,
+    "turns": 23,
+    "naive_turn": null
+   },
+   {
+    "bugs": [],
+    "concept": "m-lin-eq",
+    "slip": 0.25,
+    "asr": 0.35,
+    "style": "en",
+    "profile": "no misconception, noisy (slips + mishearing)",
+    "id": "sim200",
+    "guru": [],
+    "naive": [],
+    "probes_ok": true,
+    "speech_checks": 0,
+    "turn_confirm": null,
+    "turns": 23,
+    "naive_turn": null
+   },
+   {
+    "bugs": [],
+    "concept": "m-frac-concept",
+    "slip": 0.25,
+    "asr": 0.35,
+    "style": "digits",
+    "profile": "no misconception, noisy (slips + mishearing)",
+    "id": "sim201",
+    "guru": [],
+    "naive": [
+     "equiv-add"
+    ],
+    "probes_ok": true,
+    "speech_checks": 0,
+    "turn_confirm": null,
+    "turns": 23,
+    "naive_turn": 4
+   },
+   {
+    "bugs": [],
+    "concept": "m-frac-concept",
+    "slip": 0.25,
+    "asr": 0.35,
+    "style": "digits",
+    "profile": "no misconception, noisy (slips + mishearing)",
+    "id": "sim202",
+    "guru": [],
+    "naive": [
+     "mul-keep-den"
+    ],
+    "probes_ok": true,
+    "speech_checks": 0,
+    "turn_confirm": null,
+    "turns": 23,
+    "naive_turn": 11
+   },
+   {
+    "bugs": [],
+    "concept": "m-pct-change",
+    "slip": 0.25,
+    "asr": 0.35,
+    "style": "digits",
+    "profile": "no misconception, noisy (slips + mishearing)",
+    "id": "sim203",
+    "guru": [],
+    "naive": [],
+    "probes_ok": true,
+    "speech_checks": 1,
+    "turn_confirm": null,
+    "turns": 23,
+    "naive_turn": null
+   },
+   {
+    "bugs": [],
+    "concept": "m-lin-eq",
+    "slip": 0.25,
+    "asr": 0.35,
+    "style": "digits",
+    "profile": "no misconception, noisy (slips + mishearing)",
+    "id": "sim204",
+    "guru": [],
+    "naive": [
+     "mul-keep-den"
+    ],
+    "probes_ok": true,
+    "speech_checks": 0,
+    "turn_confirm": null,
+    "turns": 23,
+    "naive_turn": 5
+   },
+   {
+    "bugs": [],
+    "concept": "m-pct-change",
+    "slip": 0.25,
+    "asr": 0.35,
+    "style": "hinglish",
+    "profile": "no misconception, noisy (slips + mishearing)",
+    "id": "sim205",
+    "guru": [],
+    "naive": [],
+    "probes_ok": true,
+    "speech_checks": 0,
+    "turn_confirm": null,
+    "turns": 20,
+    "naive_turn": null
+   }
+  ]
+ }
+}

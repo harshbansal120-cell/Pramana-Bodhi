@@ -1,0 +1,17 @@
+services:
+  - type: web
+    name: pramana
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /api/status
+    envVars:
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: PRAMANA_GENERATOR
+        value: google:gemini-3.8-flash
+      - key: PRAMANA_VERIFIER
+        value: google:gemini-3.7-flash
+      - key: PRAMANA_BULK
+        value: google:gemini-3.8-flash

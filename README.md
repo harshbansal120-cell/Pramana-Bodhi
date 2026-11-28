@@ -1093,6 +1093,25 @@ used only by the RAGAS judge.
 
 ## 15. Installation and setup
 
+### 15.0 Deploying on Render
+
+The repository includes a Render Blueprint (`render.yaml`) and a Dockerfile. In Render, create a
+Blueprint from this repository and apply the `pramana` service. The image builds the frontend and
+installs only runtime dependencies. The blueprint uses Render's free web service. Its filesystem
+is ephemeral: the SQLite database, uploads, ingested course, renders and model caches can disappear
+when the service sleeps, restarts or redeploys. Re-ingest the course after a reset. Keep one
+instance: SQLite and the local index are not configured for multiple workers or replicas. The free
+service also sleeps after inactivity, so its first request after sleep can take about a minute.
+
+Add `GEMINI_API_KEY` in the Render service environment before using model powered features. You can
+change `PRAMANA_GENERATOR`, `PRAMANA_VERIFIER` and `PRAMANA_BULK` there to model IDs available to
+your account. The Library is initially empty; use its course ingestion action to fetch and index
+the default course after deployment. Ingestion can take a while and makes external provider calls.
+
+The app has no authentication or per-user access control. Do not use the public Render URL for
+student or sensitive data until access is protected. Free Render instances can restart at any time,
+so treat this as a demo deployment without durable data.
+
 ### 15.1 Requirements
 
 - Python 3.11 or later (developed on 3.13)

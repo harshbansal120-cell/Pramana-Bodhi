@@ -20,8 +20,10 @@ import re
 
 from .. import llm
 
-LANGS = {"en": "English", "hinglish": "Hinglish", "hi": "Hindi", "ta": "Tamil", "bn": "Bengali", "mr": "Marathi", "te": "Telugu"}
-TTS = {"en": "en-IN", "hinglish": "hi-IN", "hi": "hi-IN", "ta": "ta-IN", "bn": "bn-IN", "mr": "mr-IN", "te": "te-IN"}
+LANGS = {"en": "English", "hinglish": "Hinglish", "hi": "Hindi", "ta": "Tamil", "bn": "Bengali", "mr": "Marathi", "te": "Telugu",
+         "kn": "Kannada", "ml": "Malayalam", "gu": "Gujarati", "pa": "Punjabi", "or": "Odia"}
+TTS = {"en": "en-IN", "hinglish": "hi-IN", "hi": "hi-IN", "ta": "ta-IN", "bn": "bn-IN", "mr": "mr-IN", "te": "te-IN",
+       "kn": "kn-IN", "ml": "ml-IN", "gu": "gu-IN", "pa": "pa-IN", "or": "or-IN"}
 
 # english term -> {lang: term}; hinglish is the Roman-script term a Hindi-speaking class would use
 GLOSSARY: dict[str, dict[str, str]] = {
@@ -107,4 +109,4 @@ def translate(text: str, lang: str, terms: str = "en") -> dict:
 
 def engine_lang(lang: str) -> str:
     """Guru's own phrasebook speaks English or Hinglish; Hindi-family requests use Hinglish underneath."""
-    return "en" if lang in ("en", "ta", "bn", "mr", "te") else "hinglish"
+    return "hinglish" if lang in ("hinglish", "hi") else "en"

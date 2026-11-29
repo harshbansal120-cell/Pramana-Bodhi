@@ -3,7 +3,7 @@ import { api } from '../api.js'
 import { createRecorder } from './recorder.js'
 import { openLive } from './geminiLive.js'
 import { openSTT, streamTTS } from './gnaniStream.js'
-import { domCommand, isEcho, naturalSpeak } from './voiceControl.js'
+import { BCP, browserText, domCommand, isEcho, naturalSpeak, shouldBargeIn } from './voiceControl.js'
 
 // The voice agent, shared by every page: one conversation per signed-in user (student, teacher or parent).
 //
@@ -19,8 +19,10 @@ import { domCommand, isEcho, naturalSpeak } from './voiceControl.js'
 //             to /api/agent/take instead of the brain, and the loop continues by voice until the voice is made.
 // Hands-free: after replying it listens again; speaking over it interrupts (barge-in).
 
-const BROWSER_LANG = { en: 'en-IN', hinglish: 'hi-IN', hi: 'hi-IN' }
-const TTS_LANG = { en: 'en-IN', hinglish: 'hi-IN', hi: 'hi-IN', ta: 'ta-IN', bn: 'bn-IN', mr: 'mr-IN', te: 'te-IN' }
+const BROWSER_LANG = BCP
+const TTS_LANG = BCP
+// Gnani Prisma language hints: the person's language first, English second (Indian speech mixes them freely)
+const sttLanguages = (code) => (!code || code === 'en' ? 'en-IN,hi-IN' : `${BCP[code] || 'hi-IN'},en-IN`)
 
 // Latency is reported to the server (/api/voice/metrics, shown in Evaluation) against the product targets.
 function metric(provider, kind, ms) {
@@ -71,10 +73,15 @@ export function useVoiceAgent({ role, user, view, childId, onNavigate, onData, i
   const pageRef = useRef(null)           // what is open on the screen (sent to the brain as context)
   const globalsRef = useRef([])          // app-wide voice handlers (e.g. "ab Kabir ki baari" on a shared device)
   const sttRef = useRef(null)            // Gnani streaming STT socket, if open
+  const gateRef = useRef([])             // frames held back while Guru talks (pre-roll for a real interruption)
   const streamFailRef = useRef(false)    // Gnani streaming failed once: use the REST endpoints
   const playRef = useRef(null)           // Gnani streaming TTS playback
   const speakingSayRef = useRef('')      // the reply being spoken (for "continue" after an interruption)
   const endOfSpeechRef = useRef(0)       // when the user stopped speaking (latency)
+  const speakingAllRef = useRef([])      // every written form of that reply (Roman, spoken, Devanagari): echo checks
+  const pendingRef = useRef(null)        // something short said over Guru: answered once Guru finishes the sentence
+  const spokeEndRef = useRef(0)          // when Guru last stopped talking (the speaker's echo tail)
+  const langRef = useRef(null)           // the language of the conversation right now (follows the person)
   const liveRef2 = useRef(null)          // the open Gemini Live session, if any
   const liveFailedRef = useRef(false)    // Live failed once this page load: use the fallback stack
   const fromLiveRef = useRef(false)      // the reply being handled will be spoken by Live itself (tool result)
@@ -89,6 +96,8 @@ export function useVoiceAgent({ role, user, view, childId, onNavigate, onData, i
   const setCapture = (c) => { captureRef.current = c || null; setCaptureState(c || null) }
 
   useEffect(() => { api.get('/api/agent/status').then(setStatus).catch(() => setStatus({ brain: {}, gnani: {} })) }, [])
+  const [brainHealth, setBrainHealth] = useState(null)   // is speech understood by the AI model or by basic rules?
+  useEffect(() => { api.get('/api/agent/brain-health').then(setBrainHealth).catch(() => setBrainHealth(null)) }, [])
 
   // a new user starts a new conversation; after signing in by voice, the conversation starts by itself
   useEffect(() => {
@@ -148,6 +157,10 @@ export function useVoiceAgent({ role, user, view, childId, onNavigate, onData, i
 
   const afterSpeech = () => {
     recRef.current?.setGuarded(false)
+    spokeEndRef.current = performance.now()
+    const pending = pendingRef.current
+    pendingRef.current = null
+    if (pending) { setTimeout(() => sendRef.current?.(pending.text, pending.opts || {}), 50); return }
     if (liveRef2.current?.open) return          // Live listens continuously by itself
     if (!liveRef.current) { setState('idle'); return }
     setState('listening')
@@ -166,6 +179,7 @@ export function useVoiceAgent({ role, user, view, childId, onNavigate, onData, i
     }
     setState('speaking')
     speakingSayRef.current = res.say
+    speakingAllRef.current = [res.say, res.speak, res.speak_deva]
     const sp = res.speed || ctxRef.current.speed || 1
     const t0 = endOfSpeechRef.current
     const firstAudio = (prov) => { if (t0) { metric(prov, 'first_audio', performance.now() - t0); endOfSpeechRef.current = 0 } }
@@ -202,7 +216,8 @@ export function useVoiceAgent({ role, user, view, childId, onNavigate, onData, i
       }
     }
     if (captureRef.current) recRef.current?.pause()     // never record our own voice reading the line
-    browserSpeak(res.speak || res.say, res.tts_lang || res.lang, sp, () => { if (captureRef.current) recRef.current?.resume(); afterSpeech() },
+    const bcp = res.tts_lang || TTS_LANG[res.lang] || 'hi-IN'
+    browserSpeak(browserText(res, bcp), bcp, sp, () => { if (captureRef.current) recRef.current?.resume(); afterSpeech() },
       () => firstAudio('browser'))
     if (liveRef.current && !gnaniRef.current && !captureRef.current) setTimeout(() => startBrowserListening(), 350)   // barge-in
   }, [])  // eslint-disable-line react-hooks/exhaustive-deps
@@ -217,6 +232,10 @@ export function useVoiceAgent({ role, user, view, childId, onNavigate, onData, i
 
   const handleRes = useCallback((res) => {
     const c = ctxRef.current
+    if (res.lang && BCP[res.lang]) {
+      langRef.current = res.lang
+      if (BCP[res.lang] !== c.browserLang) { c.browserLang = BCP[res.lang]; setBrowserLang(BCP[res.lang]) }
+    }
     if (res.ui_action) runAction(res.ui_action)
     lastSayRef.current = res.say
     setTurns((t) => [...t, { who: 'agent', text: res.say, res }])
@@ -272,6 +291,21 @@ export function useVoiceAgent({ role, user, view, childId, onNavigate, onData, i
       setState(liveRef.current ? 'listening' : 'idle')
     }
   }, [handleRes])  // eslint-disable-line react-hooks/exhaustive-deps
+  const sendRef = useRef(null)
+  sendRef.current = send
+
+  const guruTalking = () => !!(audioRef.current || playRef.current || window.speechSynthesis?.speaking)
+  // Something was heard while Guru talks (or just after): cut Guru off, ignore it as echo, or keep it for afterwards.
+  // Returns true when the caller should send it now.
+  const overGuru = (text, opts) => {
+    const said = speakingAllRef.current
+    // just after Guru stops, only a long run of Guru's own words is echo: a short answer to its question is real
+    if (!guruTalking()) return !(performance.now() - spokeEndRef.current < 1500 && text.trim().split(/\s+/).length >= 3 && isEcho(text, ...said))
+    if (shouldBargeIn(text, ...said)) { stopSpeaking(true); return true }
+    if (isEcho(text, ...said)) return false
+    pendingRef.current = { text, opts }         // a short "haan" / "teen" over Guru: answered when the sentence ends
+    return false
+  }
 
   // ---- Gemini Live: one utterance heard by Live -> Pramana's brain -> text for Live to speak
   const liveTurn = useCallback(async (text, transcript) => {
@@ -353,18 +387,19 @@ export function useVoiceAgent({ role, user, view, childId, onNavigate, onData, i
     if (!gnaniRef.current) { lastBlobRef.current = { blob, t: Date.now() }; return }   // browser path: just for features
     if (sttRef.current?.open) return                    // streaming STT already has this speech
     endOfSpeechRef.current = performance.now()
-    setState('thinking')
-    setCaption('…')
+    if (!guruTalking()) { setState('thinking'); setCaption('…') }
     const form = new FormData()
     form.append('audio', blob, 'utterance.wav')
     form.append('role', c.role)
     form.append('user_id', c.user?.id || '')
     form.append('previous_text', lastSayRef.current || '')
-    form.append('languages', c.user?.language === 'en' ? 'en-IN,hi-IN' : 'hi-IN,en-IN')
+    form.append('languages', sttLanguages(langRef.current || c.user?.language))
     try {
       const r = await api.upload('/api/voice/stt', form)
-      if (!r.text?.trim()) { setCaption(''); setState(liveRef.current ? 'listening' : 'idle'); return }   // noise, ignore
-      await send(r.text, { alternatives: r.alternatives, detected: r.language, features: r.features })
+      if (!r.text?.trim()) { setCaption(''); setState(guruTalking() ? 'speaking' : liveRef.current ? 'listening' : 'idle'); return }   // noise, ignore
+      const opts = { alternatives: r.alternatives, detected: r.language, features: r.features }
+      if (!overGuru(r.text, opts)) { if (guruTalking()) setState('speaking'); return }
+      await send(r.text, opts)
     } catch (e) {
       setError(`Speech recognition: ${e.message}`)
       setState(liveRef.current ? 'listening' : 'idle')
@@ -375,10 +410,22 @@ export function useVoiceAgent({ role, user, view, childId, onNavigate, onData, i
     if (recRef.current) return recRef.current
     recRef.current = await createRecorder({
       onUtterance,
-      onFrame: (f) => { if (sttRef.current?.open) sttRef.current.send(f) },
+      onFrame: (f) => {
+        if (!sttRef.current?.open) return
+        // while Guru talks, only real speech (the guarded VAD open) reaches the recogniser; otherwise silence, so the
+        // speaker's echo is never transcribed. The last few frames are kept so the first syllable is not clipped.
+        if (guruTalking() && !recRef.current?.speaking) {
+          gateRef.current.push(f); if (gateRef.current.length > 4) gateRef.current.shift()
+          sttRef.current.send(new Float32Array(f.length))
+          return
+        }
+        if (gateRef.current.length) { gateRef.current.forEach((g) => sttRef.current.send(g)); gateRef.current = [] }
+        sttRef.current.send(f)
+      },
       onSpeechStart: () => {
         speechStartRef.current = Date.now()
-        if (gnaniRef.current || captureRef.current) { if (audioRef.current || playRef.current) stopSpeaking(true); setState('hearing'); setCaption('') }
+        if (captureRef.current) { if (audioRef.current || playRef.current) stopSpeaking(true); setState('hearing'); setCaption(''); return }
+        if (gnaniRef.current && !guruTalking()) { setState('hearing'); setCaption('') }   // over Guru: decided on the words
       },
       onLevel: (rms) => setLevel(rms),
     })
@@ -412,21 +459,22 @@ export function useVoiceAgent({ role, user, view, childId, onNavigate, onData, i
     rec.maxAlternatives = 3
     if (!navigator.onLine && 'processLocally' in rec) rec.processLocally = true     // on-device recognition where the browser has it
     let started = Date.now()
-    const guruTalking = () => !!(audioRef.current || playRef.current || window.speechSynthesis?.speaking)
     rec.onspeechstart = () => { started = Date.now() - 400; if (!guruTalking()) setState('hearing') }
     rec.onresult = async (e) => {
       const res = e.results[e.results.length - 1]
       const heard = res[0].transcript
-      const echo = guruTalking() && isEcho(heard, speakingSayRef.current)
+      const said = speakingAllRef.current
+      const echo = (guruTalking() || (performance.now() - spokeEndRef.current < 1500 && heard.trim().split(/\s+/).length >= 3)) && isEcho(heard, ...said)
       if (!res.isFinal) {
-        // interrupt Guru only for real words that are not Guru's own voice coming back from the speaker
-        if (!echo && heard.trim().split(/\s+/).length >= 2) { if (guruTalking()) stopSpeaking(true); setState('hearing') }
-        if (!echo) setCaption(heard)
+        // interrupt Guru only for "ruko / stop / wait" or a real sentence that is not Guru's own voice from the speaker
+        if (guruTalking()) { if (shouldBargeIn(heard, ...said)) { stopSpeaking(true); setState('hearing'); setCaption(heard) } }
+        else if (!echo) { setState('hearing'); setCaption(heard) }
         return
       }
       if (echo) return
       const alts = Array.from(res).slice(1).map((a) => a.transcript)
       const text = heard
+      if (!overGuru(text, { alternatives: alts })) return
       endOfSpeechRef.current = performance.now()
       const features = recRef.current ? await browserFeatures(started) : null
       send(text, { alternatives: alts, features })
@@ -465,14 +513,11 @@ export function useVoiceAgent({ role, user, view, childId, onNavigate, onData, i
       const c = ctxRef.current
       try {
         sttRef.current = await openSTT({
-          role: c.role, userId: c.user?.id, languages: c.user?.language === 'en' ? 'en-IN,hi-IN' : 'hi-IN,en-IN', previousText: lastSayRef.current,
-          onSpeechStart: () => { if (audioRef.current || playRef.current) stopSpeaking(true); setState('hearing') },
+          role: c.role, userId: c.user?.id, languages: sttLanguages(langRef.current || c.user?.language), previousText: lastSayRef.current,
+          onSpeechStart: () => { if (!guruTalking()) setState('hearing') },     // over Guru: decided on the words
           onTranscript: (text) => {
             if (captureRef.current) return
-            // ignore our own voice leaking back from the speaker while Guru talks
-            const say = (speakingSayRef.current || '').toLowerCase()
-            const words = text.toLowerCase().split(/\s+/)
-            if ((audioRef.current || playRef.current) && words.length && words.filter((w) => say.includes(w)).length / words.length > 0.6) return
+            if (!overGuru(text, {})) return             // echo, or kept until Guru finishes
             endOfSpeechRef.current = performance.now()
             send(text)
           },
@@ -503,7 +548,7 @@ export function useVoiceAgent({ role, user, view, childId, onNavigate, onData, i
   const cancelCapture = useCallback(() => { setCapture(null); if (liveRef.current) afterSpeech() }, [])  // eslint-disable-line react-hooks/exhaustive-deps
 
   return {
-    status, gnani, provider, turns, setTurns, state, live, caption, error, level, voiceOut, setVoiceOut,
+    status, brainHealth, gnani, provider, turns, setTurns, state, live, caption, error, level, voiceOut, setVoiceOut,
     browserLang, setBrowserLang, send, start, stop: stopAll, toggle, stopSpeaking, replay, speak,
     capture, cancelCapture, voice, speed,
     setLocalHandler: (fn) => { localRef.current = fn },

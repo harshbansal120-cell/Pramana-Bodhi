@@ -78,7 +78,8 @@ export async function openLive({ purpose = 'agent', onUtterance, onUserCaption, 
   let playHead = 0
   const sources = new Set()
   let speaking = false
-  const setSpeaking = (on) => { if (on !== speaking) { speaking = on; onState?.(on ? 'speaking' : 'listening') } }
+  let lastSpokeAt = 0
+  const setSpeaking = (on) => { if (on !== speaking) { speaking = on; if (!on) lastSpokeAt = performance.now(); onState?.(on ? 'speaking' : 'listening') } }
   const play = (b64) => {
     const pcm = fromBase64Pcm(b64)
     if (!pcm.length) return
@@ -110,9 +111,26 @@ export async function openLive({ purpose = 'agent', onUtterance, onUserCaption, 
     srcNode = inCtx.createMediaStreamSource(stream)
     node = new AudioWorkletNode(inCtx, 'pramana-mic')
     let pending = new Float32Array(0)
+    // Echo gate: while Guru is talking (and for a moment after), quiet input is sent as silence, so Guru's own voice
+    // leaking from the speaker never trips Gemini's barge-in. A person talking over Guru is much louder than the echo,
+    // opens the gate (with ~200 ms of pre-roll so the first syllable survives), and still interrupts.
+    let floor = 0.006, openUntil = 0
+    const ring = []
     node.port.onmessage = (e) => {
-      const d = downsample(e.data, inCtx.sampleRate, IN_RATE)
-      if (onLevel) { let s = 0; for (let i = 0; i < e.data.length; i++) s += e.data[i] * e.data[i]; onLevel(Math.sqrt(s / e.data.length)) }
+      let d = downsample(e.data, inCtx.sampleRate, IN_RATE)
+      let s = 0; for (let i = 0; i < e.data.length; i++) s += e.data[i] * e.data[i]
+      const rms = Math.sqrt(s / e.data.length)
+      onLevel?.(rms)
+      const now = performance.now()
+      const guarded = speaking || now - lastSpokeAt < 600
+      if (!guarded) { if (rms < floor * 3) floor = rms < floor ? floor * 0.9 + rms * 0.1 : floor * 0.995 + rms * 0.005 }
+      else {
+        if (rms > Math.max(floor * 6, 0.045)) {
+          if (now > openUntil && ring.length) { const pre = ring.splice(0); const tot = pre.reduce((n, x) => n + x.length, 0); const all = new Float32Array(tot + d.length); let o = 0; pre.forEach((x) => { all.set(x, o); o += x.length }); all.set(d, o); d = all }
+          openUntil = now + 450
+        }
+        if (now > openUntil) { ring.push(d); while (ring.length > 6) ring.shift(); d = new Float32Array(d.length) }
+      }
       const merged = new Float32Array(pending.length + d.length)
       merged.set(pending); merged.set(d, pending.length)
       pending = merged

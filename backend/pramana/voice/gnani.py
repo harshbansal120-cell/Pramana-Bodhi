@@ -37,7 +37,8 @@ _client = httpx.Client(timeout=20.0, limits=httpx.Limits(max_keepalive_connectio
 def _post(url: str, **kw) -> httpx.Response:
     return _client.post(url, **kw)
 
-TTS_LANG = {"en": "en-IN", "hinglish": "hi-en", "hi": "hi-IN"}
+TTS_LANG = {"en": "en-IN", "hinglish": "hi-en", "hi": "hi-IN", "mr": "mr-IN", "bn": "bn-IN", "ta": "ta-IN", "te": "te-IN",
+            "kn": "kn-IN", "ml": "ml-IN", "gu": "gu-IN", "pa": "pa-IN"}       # Timbre v3.0 languages; anything else -> "auto"
 
 # Words Prisma should expect in a maths lesson, in the scripts students actually use.
 MATHS_KEYTERMS = [

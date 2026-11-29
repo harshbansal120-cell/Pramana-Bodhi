@@ -6,7 +6,8 @@
 // naturalSpeak(text, lang, rate, {onStart, onEnd, onBoundary}): picks the most natural installed voice for the language
 //   (neural / "Natural" / Google voices first) and speaks sentence by sentence. That avoids Chrome cutting long
 //   utterances off half-way, and gives natural pauses between sentences.
-// isEcho(heard, said): true when what the microphone heard is mostly Guru's own words leaking from the speaker.
+// isEcho(heard, ...said): true when what the microphone heard is mostly Guru's own words leaking from the speaker,
+//   compared across scripts. shouldBargeIn(heard, ...said): only interrupt words or a real sentence cut Guru off.
 
 const VERB = /^\s*(please\s+)?(click|press|tap|hit|select|choose|open|kholo|khol do|dabao|daba do|dabaiye|chuno|start|show|dikhao)\b\s*(on\s+|the\s+)?/i
 const TAIL = /\s*(button|par|pe|ko|wala|vala|please|karo|kar do|dabao|kholo|dikhao)\s*$/i
@@ -146,9 +147,57 @@ export function naturalSpeak(text, bcp47, rate, { onStart, onEnd, onBoundary } =
   return { stop() { stopped = true; synth.cancel() } }
 }
 
-export function isEcho(heard, said) {
-  const h = words(heard)
+// ---- echo vs. a real interruption ---------------------------------------------------------------------------------
+// Guru often speaks Hinglish that the recogniser writes back in Devanagari (or the other way round), so words are
+// compared by a script-free consonant skeleton: "samjhao" and "समझाओ" both become "smjh".
+
+const DEVA = { 'क': 'k', 'ख': 'k', 'ग': 'g', 'घ': 'g', 'ङ': 'n', 'च': 'c', 'छ': 'c', 'ज': 'j', 'झ': 'j', 'ञ': 'n', 'ट': 't', 'ठ': 't',
+  'ड': 'd', 'ढ': 'd', 'ण': 'n', 'त': 't', 'थ': 't', 'द': 'd', 'ध': 'd', 'न': 'n', 'प': 'p', 'फ': 'f', 'ब': 'b', 'भ': 'b', 'म': 'm',
+  'य': 'y', 'र': 'r', 'ल': 'l', 'व': 'v', 'श': 's', 'ष': 's', 'स': 's', 'ह': 'h', 'ज़': 'j', 'फ़': 'f', 'ड़': 'd', 'ढ़': 'd', 'क़': 'k', 'ख़': 'k', 'ग़': 'g' }
+
+function skel(word) {
+  let w = (word || '').normalize('NFC').toLowerCase()
+  if (/[\u0900-\u097F]/.test(w)) w = Array.from(w).map((ch) => DEVA[ch] || '').join('')
+  else {
+    w = w.replace(/ph/g, 'f').replace(/(kh|gh|ch|jh|th|dh|bh|sh)/g, (m) => m[0]).replace(/w/g, 'v').replace(/z/g, 'j').replace(/q/g, 'k')
+      .replace(/x/g, 'ks').replace(/[aeiou]/g, '').replace(/(.)h$/, '$1')
+  }
+  return w.replace(/(.)\1+/g, '$1')
+}
+
+function skels(s) { return words(s).map(skel).filter((w) => w.length >= 1) }
+
+/** True when what the microphone heard is mostly Guru's own words coming back from the speaker (any script). */
+export function isEcho(heard, ...saids) {
+  const h = skels(heard)
+  const said = saids.filter(Boolean).join(' ')
   if (!h.length || !said) return false
-  const s = new Set(words(said))
-  return h.filter((w) => s.has(w)).length / h.length >= 0.6
+  const s = new Set(skels(said))
+  return h.filter((w) => s.has(w)).length / h.length >= 0.55
+}
+
+// Words that always mean "stop talking, I want to say something", in the languages Guru speaks.
+const INTERRUPT = /\b(stop|wait|hold on|one (sec|second|minute)|sorry|excuse me|listen|no no|ruko|ruk(o|iye|ja)|ek (min|minute|second)|bas|suno|sunie|suniye|nahi nahi|thamba|thaamba|aagu|nillu|nillandi|nirthu|nil)\b|रुको|रुकिए|रुक जा|बस|सुनो|सुनिए|एक मिनट|नहीं नहीं|थांबा|থামো|শোনো|நில்லு|நிறுத்து|ఆగు|ఆపు|ನಿಲ್ಲು|നിർത്ത്|ઊભા રહો|રોકો|ਰੁਕੋ|ରୁହ/i
+
+export function isInterrupt(heard) { return INTERRUPT.test(heard || '') }
+
+/**
+ * Should Guru stop talking because of what was heard while it was speaking? Yes for an explicit interrupt word, or for
+ * a real sentence (4+ words) that is not Guru's own voice. Short sounds, "hmm", "ok" and echo never cut Guru off.
+ */
+export function shouldBargeIn(heard, ...saids) {
+  if (!heard || !heard.trim()) return false
+  if (isInterrupt(heard)) return true
+  if (isEcho(heard, ...saids)) return false
+  return words(heard).length >= 4
+}
+
+// BCP-47 tags for every language Guru speaks (server language codes -> speech engines)
+export const BCP = { en: 'en-IN', hinglish: 'hi-IN', hi: 'hi-IN', mr: 'mr-IN', bn: 'bn-IN', ta: 'ta-IN', te: 'te-IN', kn: 'kn-IN',
+  ml: 'ml-IN', gu: 'gu-IN', pa: 'pa-IN', or: 'or-IN' }
+
+/** What to hand the browser's voice: a Hindi voice reads Devanagari far better than Roman Hinglish. */
+export function browserText(res, bcp) {
+  if ((bcp || '').startsWith('hi') && res?.speak_deva) return res.speak_deva
+  return res?.speak || res?.say || ''
 }

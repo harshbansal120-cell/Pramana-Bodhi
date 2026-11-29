@@ -80,7 +80,7 @@ function AssignmentEditor({ id, onClose, onChanged }) {
   )
 }
 
-export default function Classroom({ user, curriculum, refreshKey }) {
+export default function Classroom({ user, curriculum, refreshKey, agent }) {
   const [classes, setClasses] = useState([])
   const [cid, setCid] = useState(null)
   const [c, setC] = useState(null)
@@ -142,6 +142,21 @@ export default function Classroom({ user, curriculum, refreshKey }) {
   }
 
   const concepts = cur?.concepts || curriculum || []
+  // voice: the main controls of this screen, so "save the attendance" or "upload the chapter" works however it is said
+  useEffect(() => {
+    if (!agent?.registerActions) return undefined
+    const pulse = (sel) => { const el = document.querySelector(sel); if (el) { el.scrollIntoView({ block: 'center', behavior: 'smooth' }); el.classList.add('pulse'); setTimeout(() => el.classList.remove('pulse'), 4000) } }
+    return agent.registerActions([
+      { id: 'save_attendance', label: "Save today's attendance", keywords: ['save', 'attendance', 'haziri'], run: () => saveAttendance() },
+      { id: 'upload_material', label: 'Upload learning material (a chapter, notes, video)', keywords: ['upload', 'chapter', 'material', 'pdf', 'notes', 'video'],
+        run: () => pulse('form input[name=file]') },
+      { id: 'add_students', label: 'Add students in bulk from a list', keywords: ['add', 'students', 'list', 'roster', 'enrol'], run: () => pulse('.classroom textarea') },
+      { id: 'draft_homework', label: 'Draft homework or a quiz for this class', keywords: ['homework', 'quiz', 'draft', 'worksheet'],
+        run: (args) => { const k = concepts.find((x) => (args || '').toLowerCase().includes(x.name.toLowerCase().split(' ')[0])); if (k) setHw((h) => ({ ...h, concept: k.id })); setTimeout(() => makeAssignment(), 50) } },
+      { id: 'open_assignment', label: 'Open an assignment to review or grade it', keywords: ['open', 'assignment', 'homework', 'review', 'grade', 'submissions'],
+        run: (args) => { const a = c?.assignments.find((x) => (args || '').toLowerCase().includes(x.title.toLowerCase().split(':').pop().trim().split(' ')[0])) || c?.assignments[0]; if (a) setEditing(a.id) } },
+    ])
+  }, [agent, c, cid, att])  // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <div className="page classroom">
       <h1>Classroom</h1>

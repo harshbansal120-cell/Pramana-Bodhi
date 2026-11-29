@@ -38,6 +38,8 @@ class TurnIn(BaseModel):
     view: str | None = None                     # the screen the user is looking at
     child_id: str | None = None                 # parents: which child they are asking about
     features: dict | None = None                # acoustic features of the utterance (pace, pauses, intonation)
+    screen_actions: list[dict] | None = None    # what can be done on the current screen: [{id, label, keywords}]
+    page: dict | None = None                    # what is open on the screen (an assignment, a passage, a mode)
 
 
 def _guard(fn, *a, **kw):
@@ -83,7 +85,8 @@ def patch_user(role: str, user_id: str, body: UserPatch):
 @router.post("/turn")
 def turn(body: TurnIn):
     return _guard(brain.handle, db, body.role, body.user_id, body.text, alternatives=body.alternatives,
-                  detected_language=body.detected_language, view=body.view, child_id=body.child_id, features=body.features)
+                  detected_language=body.detected_language, view=body.view, child_id=body.child_id, features=body.features,
+                  screen_actions=(body.screen_actions or [])[:60], page=body.page)
 
 
 @router.get("/greet")

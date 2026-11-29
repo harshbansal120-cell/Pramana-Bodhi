@@ -48,7 +48,7 @@ empty, stay silent.
 3. If a user message starts with {SAY_MARKER}, say the text after the marker aloud exactly and do nothing else. \
 Do not call any function for it.
 4. If you could not make out any words (noise, silence, coughing), stay silent and do not call the function.
-Speak warmly and clearly, at a natural pace for a child, with an Indian accent when speaking English."""
+Sound like a kind, lively human teacher, not a machine: natural rhythm, small pauses between sentences, a smile in the voice, gentle emphasis on the key word. Speak at a natural pace for a child, with an Indian accent in English and natural Hindi pronunciation for Hindi or Hinglish text (read Roman-script Hindi as Hindi)."""
 
 RESPOND_TOOL = {
     "name": "respond",
@@ -86,8 +86,10 @@ def provider() -> str:
 
 def setup_message(purpose: str = "agent") -> dict:
     """The first WebSocket message the browser sends (also locked into the token where the API allows)."""
-    vad = {"startOfSpeechSensitivity": "START_SENSITIVITY_HIGH", "endOfSpeechSensitivity": "END_SENSITIVITY_HIGH",
-           "prefixPaddingMs": 200, "silenceDurationMs": config.GEMINI_LIVE_SILENCE_MS}
+    # LOW start sensitivity: Guru's own voice leaking from a laptop speaker must not count as the user interrupting;
+    # a real voice close to the microphone still does. HIGH end sensitivity keeps replies snappy.
+    vad = {"startOfSpeechSensitivity": "START_SENSITIVITY_LOW", "endOfSpeechSensitivity": "END_SENSITIVITY_HIGH",
+           "prefixPaddingMs": 300, "silenceDurationMs": config.GEMINI_LIVE_SILENCE_MS}
     return {"setup": {
         "model": f"models/{config.GEMINI_LIVE_MODEL}",
         "generationConfig": {"responseModalities": ["AUDIO"],

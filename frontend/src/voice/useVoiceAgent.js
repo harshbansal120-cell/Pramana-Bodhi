@@ -1,0 +1,312 @@
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { api } from '../api.js'
+import { createRecorder } from './recorder.js'
+
+// The voice agent, shared by every page: one conversation per signed-in user (student, teacher or parent).
+//
+// Speech in : Gnani Prisma v3.0 through /api/voice/stt (utterances cut by our VAD, with acoustic features of how
+//             it was said), or the browser's speech recognition when no Gnani key is configured; then our recorder
+//             runs alongside only to measure how the student sounds (/api/voice/features).
+// Brain     : /api/agent/turn decides what was meant (no fixed phrases) and returns what to say, plus optional
+//             `navigate`, `data`, a teacher voice persona to speak in, and the listener's preferred speed.
+// Speech out: Gnani Timbre v3.0, or a teacher's own cloned voice, through /api/voice/tts; else the browser.
+// Capture   : when the agent asks a teacher to read a line for their voice recording, the next utterance goes
+//             to /api/agent/take instead of the brain, and the loop continues by voice until the voice is made.
+// Hands-free: after replying it listens again; speaking over it interrupts (barge-in).
+
+const BROWSER_LANG = { en: 'en-IN', hinglish: 'hi-IN', hi: 'hi-IN' }
+
+function browserSpeak(text, lang, speed, onEnd) {
+  if (!('speechSynthesis' in window)) { onEnd && onEnd(); return }
+  window.speechSynthesis.cancel()
+  const u = new SpeechSynthesisUtterance(text)
+  u.lang = lang === 'en' ? 'en-IN' : 'hi-IN'
+  u.rate = 0.97 * (speed || 1)
+  u.onend = () => onEnd && onEnd()
+  u.onerror = () => onEnd && onEnd()
+  window.speechSynthesis.speak(u)
+}
+
+export function useVoiceAgent({ role, user, view, childId, onNavigate, onData, initialTurns }) {
+  const [status, setStatus] = useState(null)            // {brain, gnani}
+  const [turns, setTurns] = useState([])
+  const [state, setState] = useState('idle')            // idle | listening | hearing | thinking | speaking
+  const [live, setLive] = useState(false)               // hands-free conversation on
+  const [voiceOut, setVoiceOut] = useState(true)
+  const [caption, setCaption] = useState('')
+  const [error, setError] = useState('')
+  const [level, setLevel] = useState(0)
+  const [browserLang, setBrowserLang] = useState(BROWSER_LANG[user?.language] || 'en-IN')
+  const [capture, setCaptureState] = useState(null)     // {kind:'voice_take', persona_id, line, lines}
+  const [voice, setVoice] = useState(null)              // persona speaking right now ({label, teacher, cloned})
+  const [speed, setSpeed] = useState(1)
+
+  const recRef = useRef(null)          // our recorder (Gnani path, capture, and feature measurement)
+  const srRef = useRef(null)           // browser path: SpeechRecognition
+  const audioRef = useRef(null)
+  const liveRef = useRef(false)
+  const busyRef = useRef(false)
+  const lastSayRef = useRef('')
+  const captureRef = useRef(null)
+  const lastBlobRef = useRef(null)     // browser path: latest utterance audio, for features
+  const speechStartRef = useRef(0)
+  const ctxRef = useRef({})
+  ctxRef.current = { role, user, view, childId, onNavigate, onData, voiceOut, browserLang, speed }
+
+  const gnani = !!status?.gnani?.ready
+  const gnaniRef = useRef(false)
+  gnaniRef.current = gnani
+
+  const setCapture = (c) => { captureRef.current = c || null; setCaptureState(c || null) }
+
+  useEffect(() => { api.get('/api/agent/status').then(setStatus).catch(() => setStatus({ brain: {}, gnani: {} })) }, [])
+
+  // a new user starts a new conversation; after signing in by voice, the conversation starts by itself
+  useEffect(() => {
+    if (!user) return
+    stopAll()
+    setTurns(initialTurns || [])
+    setError('')
+    setCapture(null)
+    api.get(`/api/agent/greet?role=${role}&user_id=${user.id}`).then((g) => {
+      lastSayRef.current = g.say
+      if (g.speed) setSpeed(g.speed)
+      setTurns((t) => (t.length ? t : [{ who: 'agent', text: g.say, res: g }]))
+      let auto = false
+      try { auto = sessionStorage.getItem('pramana.autolive') === '1'; sessionStorage.removeItem('pramana.autolive') } catch { /* storage */ }
+      if (auto) { startRef.current?.().then(() => speakRef.current?.(g)) }
+    }).catch(() => {})
+    return stopAll
+  }, [role, user?.id])  // eslint-disable-line react-hooks/exhaustive-deps
+
+  const stopSpeaking = useCallback(() => {
+    if (audioRef.current) { audioRef.current.pause(); audioRef.current = null }
+    window.speechSynthesis?.cancel()
+    recRef.current?.setGuarded(false)
+  }, [])
+
+  function stopAll() {
+    liveRef.current = false
+    setLive(false)
+    stopSpeaking()
+    try { srRef.current?.abort() } catch { /* idle */ }
+    recRef.current?.stop()
+    recRef.current = null
+    setState('idle')
+  }
+
+  const afterSpeech = () => {
+    recRef.current?.setGuarded(false)
+    if (!liveRef.current) { setState('idle'); return }
+    setState('listening')
+    if (!gnaniRef.current && !captureRef.current) startBrowserListening()
+  }
+
+  const speak = useCallback(async (res) => {
+    if (res?.voice !== undefined) setVoice(res.voice || null)
+    if (res?.speed) setSpeed(res.speed)
+    if (!ctxRef.current.voiceOut || !res?.say) { afterSpeech(); return }
+    setState('speaking')
+    setCaption(res.say)
+    const sp = res.speed || ctxRef.current.speed || 1
+    if (gnaniRef.current) {
+      try {
+        const r = await fetch('/api/voice/tts', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ text: res.speak || res.say, lang: res.lang, style: res.tts_style, persona_id: res.persona_id || null, speed: sp }),
+        })
+        if (!r.ok) throw new Error(await r.text())
+        const url = URL.createObjectURL(await r.blob())
+        const audio = new Audio(url)
+        audioRef.current = audio
+        recRef.current?.setGuarded(true)          // keep listening for barge-in, but ignore our own voice
+        audio.onended = () => { URL.revokeObjectURL(url); if (audioRef.current === audio) { audioRef.current = null; afterSpeech() } }
+        await audio.play()
+        return
+      } catch (e) {
+        setError(`Gnani voice unavailable, using the browser voice. ${String(e.message || e).slice(0, 120)}`)
+      }
+    }
+    if (captureRef.current) recRef.current?.pause()     // never record our own voice reading the line
+    browserSpeak(res.speak || res.say, res.lang, sp, () => { if (captureRef.current) recRef.current?.resume(); afterSpeech() })
+    if (liveRef.current && !gnaniRef.current && !captureRef.current) setTimeout(() => startBrowserListening(), 350)   // barge-in
+  }, [])  // eslint-disable-line react-hooks/exhaustive-deps
+  const speakRef = useRef(null)
+  speakRef.current = speak
+
+  const handleRes = useCallback((res) => {
+    const c = ctxRef.current
+    lastSayRef.current = res.say
+    setTurns((t) => [...t, { who: 'agent', text: res.say, res }])
+    const cap = res.capture !== undefined ? res.capture : res.data?.capture
+    if (cap !== undefined) setCapture(cap)
+    if (res.navigate && c.onNavigate) c.onNavigate(res.navigate, res)
+    if (res.data && c.onData) c.onData(res.data, res)
+    speak(res)
+  }, [speak])
+
+  const send = useCallback(async (text, { alternatives = null, detected = null, features = null } = {}) => {
+    const c = ctxRef.current
+    if (!text?.trim() || !c.user || busyRef.current) return
+    busyRef.current = true
+    setError('')
+    setCaption(text)
+    setState('thinking')
+    setTurns((t) => [...t, { who: 'user', text }])
+    recRef.current?.pause()
+    try {
+      const res = await api.post('/api/agent/turn', {
+        role: c.role, user_id: c.user.id, text, alternatives, detected_language: detected, view: c.view, child_id: c.childId, features,
+      })
+      busyRef.current = false
+      recRef.current?.resume()
+      handleRes(res)
+    } catch (e) {
+      busyRef.current = false
+      recRef.current?.resume()
+      setError(e.message)
+      setState(liveRef.current ? 'listening' : 'idle')
+    }
+  }, [handleRes])
+
+  // ---- a line of a teacher's voice recording
+  const sendTake = useCallback(async (blob) => {
+    const c = ctxRef.current
+    const cap = captureRef.current
+    busyRef.current = true
+    setState('thinking')
+    setCaption(`Saving line ${cap.line + 1} of ${cap.lines.length}…`)
+    setTurns((t) => [...t, { who: 'user', text: `🎙 ${cap.lines[cap.line]}` }])
+    const form = new FormData()
+    form.append('audio', blob, 'take.wav')
+    form.append('teacher_id', c.user.id)
+    form.append('persona_id', cap.persona_id)
+    form.append('line', String(cap.line))
+    try {
+      const res = await api.upload('/api/agent/take', form)
+      busyRef.current = false
+      handleRes(res)
+    } catch (e) {
+      busyRef.current = false
+      setError(`Recording: ${e.message}`)
+      setState(liveRef.current ? 'listening' : 'idle')
+    }
+  }, [handleRes])
+
+  // ---- Gnani path: VAD utterances -> Prisma (or a capture take)
+  const onUtterance = useCallback(async (blob) => {
+    const c = ctxRef.current
+    if (busyRef.current) return
+    if (captureRef.current) { sendTake(blob); return }
+    if (!gnaniRef.current) { lastBlobRef.current = { blob, t: Date.now() }; return }   // browser path: just for features
+    setState('thinking')
+    setCaption('…')
+    const form = new FormData()
+    form.append('audio', blob, 'utterance.wav')
+    form.append('role', c.role)
+    form.append('user_id', c.user?.id || '')
+    form.append('previous_text', lastSayRef.current || '')
+    form.append('languages', c.user?.language === 'en' ? 'en-IN,hi-IN' : 'hi-IN,en-IN')
+    try {
+      const r = await api.upload('/api/voice/stt', form)
+      if (!r.text?.trim()) { setCaption(''); setState(liveRef.current ? 'listening' : 'idle'); return }   // noise, ignore
+      await send(r.text, { alternatives: r.alternatives, detected: r.language, features: r.features })
+    } catch (e) {
+      setError(`Speech recognition: ${e.message}`)
+      setState(liveRef.current ? 'listening' : 'idle')
+    }
+  }, [send, sendTake])
+
+  const ensureRecorder = useCallback(async () => {
+    if (recRef.current) return recRef.current
+    recRef.current = await createRecorder({
+      onUtterance,
+      onSpeechStart: () => {
+        speechStartRef.current = Date.now()
+        if (gnaniRef.current || captureRef.current) { if (audioRef.current) stopSpeaking(); setState('hearing'); setCaption('') }
+      },
+      onLevel: (rms) => setLevel(rms),
+    })
+    return recRef.current
+  }, [onUtterance, stopSpeaking])
+
+  // browser path: wait briefly for our recorder's copy of the same utterance, then measure it
+  const browserFeatures = async (since) => {
+    for (let i = 0; i < 12; i++) {
+      const b = lastBlobRef.current
+      if (b && b.t >= since) {
+        try {
+          const form = new FormData()
+          form.append('audio', b.blob, 'utterance.wav')
+          return (await api.upload('/api/voice/features', form)).features
+        } catch { return null }
+      }
+      await new Promise((r) => setTimeout(r, 100))
+    }
+    return null
+  }
+
+  // ---- browser path
+  const startBrowserListening = useCallback(() => {
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition
+    if (!SR) { setError('This browser has no speech recognition. Use Chrome or Edge, or type.'); return }
+    try { srRef.current?.abort() } catch { /* idle */ }
+    const rec = new SR()
+    rec.lang = ctxRef.current.browserLang
+    rec.interimResults = true
+    rec.maxAlternatives = 3
+    let started = Date.now()
+    rec.onspeechstart = () => { started = Date.now() - 400; if (audioRef.current || window.speechSynthesis?.speaking) stopSpeaking(); setState('hearing') }
+    rec.onresult = async (e) => {
+      const res = e.results[e.results.length - 1]
+      if (!res.isFinal) { setCaption(res[0].transcript); window.speechSynthesis?.cancel(); return }
+      const alts = Array.from(res).slice(1).map((a) => a.transcript)
+      const text = res[0].transcript
+      const features = recRef.current ? await browserFeatures(started) : null
+      send(text, { alternatives: alts, features })
+    }
+    rec.onerror = (e) => { if (!['no-speech', 'aborted'].includes(e.error)) setError(`Microphone: ${e.error}`) }
+    rec.onend = () => {
+      if (liveRef.current && !busyRef.current && !captureRef.current && !window.speechSynthesis?.speaking && srRef.current === rec) {
+        try { rec.start() } catch { /* restarting too fast */ }
+      }
+    }
+    srRef.current = rec
+    try { rec.start(); setState('listening') } catch { /* already started */ }
+  }, [send, stopSpeaking])  // eslint-disable-line react-hooks/exhaustive-deps
+
+  const start = useCallback(async () => {
+    setError('')
+    liveRef.current = true
+    setLive(true)
+    try {
+      const rec = await ensureRecorder()
+      rec.resume()
+    } catch (e) {
+      if (gnaniRef.current) {
+        setError(`Microphone: ${e.message}`)
+        liveRef.current = false; setLive(false)
+        return
+      }
+    }
+    if (gnaniRef.current || captureRef.current) setState('listening')
+    else startBrowserListening()
+  }, [ensureRecorder, startBrowserListening])
+  const startRef = useRef(null)
+  startRef.current = start
+
+  // while a recording line is awaited the browser recogniser must not take the microphone's words
+  useEffect(() => {
+    if (capture) { try { srRef.current?.abort() } catch { /* idle */ } if (liveRef.current) ensureRecorder().catch(() => {}) }
+  }, [capture, ensureRecorder])
+
+  const toggle = useCallback(() => { if (liveRef.current) stopAll(); else start() }, [start])  // eslint-disable-line react-hooks/exhaustive-deps
+  const replay = useCallback((res) => speak(res), [speak])
+  const cancelCapture = useCallback(() => { setCapture(null); if (liveRef.current) afterSpeech() }, [])  // eslint-disable-line react-hooks/exhaustive-deps
+
+  return {
+    status, gnani, turns, setTurns, state, live, caption, error, level, voiceOut, setVoiceOut,
+    browserLang, setBrowserLang, send, start, stop: stopAll, toggle, stopSpeaking, replay, speak,
+    capture, cancelCapture, voice, speed,
+  }
+}

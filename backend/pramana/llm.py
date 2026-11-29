@@ -140,7 +140,7 @@ def _provider(spec: str):
 
 
 def spec_for(role: str) -> str:
-    return {"generator": config.GENERATOR, "verifier": config.VERIFIER, "bulk": config.BULK}[role]
+    return {"generator": config.GENERATOR, "verifier": config.VERIFIER, "bulk": config.BULK, "agent": config.AGENT}[role]
 
 
 def available(role: str = "generator") -> bool:

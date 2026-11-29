@@ -65,18 +65,29 @@ T = {  # phrasebook: key -> (English, Hinglish)
               "Yeh abhi bhi thoda mushkil hai, aur yeh normal hai. Maine aapke teacher ko bata diya hai taaki saath mein practice karein. "),
     "conflict_wrong": ("Let's look at it together. ", "Chalo saath mein dekhte hain. "),
     "dont_worry": ("No problem, let's work it out. ", "Koi baat nahi, saath mein nikaalte hain. "),
+    "back_to": ("Now, back to our question: ", "Ab wapas apne sawaal par: "),
+    "clarify": ("Sorry, I didn't quite get that. Could you say it again?", "Maaf karna, theek se samajh nahi aaya. Ek baar phir bolo?"),
+    "progress": ("You have practised {n} topics. Your strongest is {best} at {bp}%, and {weak} needs the most work at {wp}%.",
+                 "Aapne {n} topics practice kiye hain. Sabse pakka {best} hai, {bp}%, aur {weak} par sabse zyada mehnat chahiye, {wp}%."),
+    "progress_none": ("We haven't practised anything yet. Tell me what you'd like to learn.",
+                      "Abhi tak humne kuch practice nahi kiya. Batao kya seekhna hai?"),
 }
 
+# Fallback understanding only: with an LLM configured, `pramana.agent.brain` decides what a turn means and
+# calls `Lesson.act` directly, so none of these word lists limit what a student can say.
 INTENTS = [
-    ("stop", ["stop", "bye", "band karo", "bas karo", "that's all", "khatam"]),
-    ("repeat", ["repeat", "say again", "say that again", "phir se bolo", "fir se bolo", "dobara bolo", "kya bola", "what did you say", "once more please"]),
-    ("simpler", ["simpler", "simple", "easier", "easy one", "aasaan", "asaan", "samajh nahi aaya", "didn't understand", "did not understand", "confused", "too hard"]),
-    ("hint", ["hint", "clue", "help me", "madad", "help"]),
-    ("why", ["why", "kyun", "kyon", "kyu ", "how come"]),
-    ("lang_hi", ["in hindi", "hindi mein", "hinglish mein", "in hinglish"]),
-    ("lang_en", ["in english", "english mein", "english please"]),
+    ("stop", ["stop", "bye", "band karo", "bas karo", "that's all", "khatam", "बंद करो", "बस करो", "खत्म"]),
+    ("repeat", ["repeat", "say again", "say that again", "phir se bolo", "fir se bolo", "dobara bolo", "kya bola", "what did you say",
+                "once more please", "फिर से", "दोबारा", "रिपीट", "क्या बोला"]),
+    ("simpler", ["simpler", "simple", "easier", "easy one", "aasaan", "asaan", "samajh nahi aaya", "didn't understand", "did not understand",
+                 "confused", "too hard", "आसान", "समझ नहीं", "मुश्किल"]),
+    ("hint", ["hint", "clue", "help me", "madad", "help", "हिंट", "मदद"]),
+    ("why", ["why", "kyun", "kyon", "kyu ", "how come", "क्यों", "क्यूं"]),
+    ("lang_hi", ["in hindi", "hindi mein", "hinglish mein", "in hinglish", "हिंदी में"]),
+    ("lang_en", ["in english", "english mein", "english please", "इंग्लिश में"]),
 ]
-EXPLAIN_WORDS = ["example", "explain", "udaharan", "samjhao", "samjha", "using", "with a", "teach", "sikhao", "padhao", "batao"]
+EXPLAIN_WORDS = ["example", "explain", "udaharan", "samjhao", "samjha", "using", "with a", "teach", "sikhao", "padhao", "batao",
+                 "सिखाओ", "समझाओ", "समझा", "समझो", "पढ़ाओ", "बताओ", "सीखना", "सिखा", "उदाहरण", "seekhna", "sikhna"]
 
 
 def _t(key: str, lang: str, **kw) -> str:
@@ -100,7 +111,7 @@ def _intent(text: str) -> tuple[str | None, str | None]:
     if ctx and any(w in low for w in EXPLAIN_WORDS):
         return "context", ctx
     topic = curriculum.match_topic(low)
-    if topic and any(w in low for w in EXPLAIN_WORDS + ["learn", "seekh", "padh"]) and not has_number:
+    if topic and any(w in low for w in EXPLAIN_WORDS + ["learn", "seekh", "padh", "सीख", "पढ़"]) and not has_number:
         return "topic", topic
     for name, words in INTENTS:
         if any(f" {w} " in low or (len(w) > 6 and w in low) for w in words):
@@ -118,6 +129,12 @@ NUM = re.compile(r"\d+(?:\.\d+)?(?:/\d+)?")
 def number_lock(original: str, rewritten: str) -> bool:
     """A rewording may change words but never numbers: the multiset of numbers must be identical."""
     return sorted(NUM.findall(original)) == sorted(NUM.findall(rewritten))
+
+
+def _leaks(text: str, problem: P.Problem) -> bool:
+    """True if an explanation states the open question's answer (and that number is not already in the question)."""
+    key = fmt(problem.key).lstrip("-")
+    return key in NUM.findall(text or "") and key not in NUM.findall(problem.text)
 
 
 def polish(text: str, lang: str) -> str:
@@ -283,6 +300,102 @@ class Lesson:
         if phase == "explain":
             return self._on_explain(text)
         return self._on_attempt(text, asr_confidence, alternatives)
+
+    # ---- structured entry point for the voice agent
+    def act(self, action: str, args: dict | None, text: str, asr_confidence: float | None = None,
+            alternatives: list[str] | None = None) -> dict:
+        """Carry out one understood turn. `action` comes from `pramana.agent.brain` (an LLM, or the rules
+        fallback), so the lesson no longer depends on fixed phrases. What is *checked* never moves to the
+        model: answers still go through `classify`, keys are still computed, and an LLM explanation is
+        refused if it would give away the open question's answer.
+        """
+        args = args or {}
+        if args.get("language") and action in ("start_topic", "set_language"):
+            self.s["lang"] = "en" if args["language"] == "en" else "hinglish"
+        elif args.get("reply_language") and not self.s.get("concept"):
+            self.s["lang"] = "en" if args["reply_language"] == "en" else "hinglish"
+        meta = {"asr_confidence": asr_confidence, "alternatives": alternatives, "action": action}
+        if action == "start_topic":
+            memory.log_turn(self.db, self.sid, "student", text, self.s.get("concept"), self.s.get("phase", ""), meta)
+            return self.start(None, concept=args.get("concept"), context=args.get("context"))
+        if not self.s.get("concept") and action in ("answer", "simpler", "hint", "why", "example", "show_solution",
+                                                     "dont_know", "set_language"):
+            memory.log_turn(self.db, self.sid, "student", text, None, "start", meta)
+            return self.start(None, concept=args.get("concept"), context=args.get("context"))
+        memory.log_turn(self.db, self.sid, "student", text, self.s.get("concept"), self.s.get("phase", ""), meta)
+        self.s["last_attempt_text"] = text
+        pr = self.problem
+        if action == "answer":
+            phase = self.s.get("phase", "answer")
+            if phase == "done" or not pr:
+                return self.start(None, concept=args.get("concept"))
+            answer_text = text
+            if read(text).answer is None and args.get("answer_text") and read(args["answer_text"]).answer is not None:
+                answer_text = args["answer_text"]          # e.g. Devanagari number words the reader does not know
+                self.s["last_attempt_text"] = answer_text
+            if phase == "conflict":
+                return self._on_conflict(answer_text)
+            if phase == "confirm":
+                return self._on_confirm(answer_text)
+            if phase == "explain":
+                return self._on_explain(answer_text)
+            return self._on_attempt(answer_text, asr_confidence, alternatives)
+        if action in ("repeat", "simpler", "hint", "why", "stop") and self.s.get("concept"):
+            return self._handle_intent(action, None, text)
+        if action == "example":
+            ctx = args.get("context")
+            if ctx not in contexts.CONTEXTS or ctx == "neutral":
+                ctx = next(c for c in ("cricket", "market", "kitchen", "farm") if c != self.s.get("context"))
+            return self._handle_intent("context", ctx, text)
+        if action == "set_language":
+            return self._handle_intent("lang_en" if self.lang == "en" else "lang_hi", None, text)
+        if action == "show_solution" and pr:
+            return self._show_and_move_on(Evidence("dont_know"), {"action": "show_solution", "why": "the student asked for the solution"})
+        if action == "dont_know" and pr:
+            return self._on_attempt("I don't know", None, None, forced=True)
+        if action == "progress":
+            return self._progress()
+        if action == "doubt":
+            return self._aside(args.get("say") or "", kind="doubt")
+        return self._aside(args.get("say") or "", kind=action, navigate=args.get("view"))
+
+    def _open_question(self) -> str:
+        pr = self.problem
+        if not pr or self.s.get("phase") == "done":
+            return ""
+        if self.s.get("phase") in ("conflict", "confirm", "explain"):
+            return self.s.get("last_say") or pr.text
+        return _t("back_to", self.lang) + pr.text
+
+    def _aside(self, say: str, kind: str, navigate: str | None = None) -> dict:
+        """A doubt, a bit of conversation or a clarifying question, then back to the open question."""
+        lang = self.lang
+        pr = self.problem
+        if kind == "doubt" and pr and _leaks(say, pr):
+            say = _t("hint", lang, hint=P.hint(pr, lang))     # never hand over the answer to the open question
+        if not say:
+            say = {"clarify": _t("clarify", lang), "stop": _t("bye", lang)}.get(kind, "")
+        back = self._open_question() if kind not in ("navigate", "stop") else ""
+        full = " ".join(x for x in (say, back) if x).strip() or _t("clarify", lang)
+        label = {"doubt": "Guru explains" if lang == "en" else "Guru samjhaate hain"}.get(kind)
+        lane_list = ([{"lane": "illustrative", "text": say, "label": label}] if label and say else
+                     [{"lane": "question", "text": say, "label": ""}] if say else [])
+        if back:
+            lane_list.append({"lane": "question", "text": back, "label": "Guru ka sawaal" if lang != "en" else "Guru asks"})
+        return self._reply(full, lane_list or None, move={"action": kind}, extra={"navigate": navigate} if navigate else None)
+
+    def _progress(self) -> dict:
+        lang = self.lang
+        tried = [(c, self.model.p_now(c, self.t)) for c in self.graph.ids if self.model.s[c].n > 0]
+        if not tried:
+            say = _t("progress_none", lang)
+        else:
+            best = max(tried, key=lambda x: x[1])
+            weak = min(tried, key=lambda x: x[1])
+            say = _t("progress", lang, n=len(tried), best=_name(best[0]), bp=round(best[1] * 100),
+                     weak=_name(weak[0]), wp=round(weak[1] * 100))
+        back = self._open_question()
+        return self._reply(" ".join(x for x in (say, back) if x), move={"action": "progress"}, extra={"navigate": "mastery"})
 
     # ---- requests
     def _handle_intent(self, intent: str, arg: str | None, text: str) -> dict:

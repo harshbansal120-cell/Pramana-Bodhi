@@ -58,14 +58,22 @@ BY_ID = {c["id"]: c for c in CONCEPTS}
 # Words a student might use to ask for a topic, in English, Hindi and Hinglish.
 TOPIC_WORDS: dict[str, list[str]] = {
     "m-frac-add": ["add fraction", "adding fraction", "fraction add", "fractions jodna", "jod", "fractions", "fraction",
-                   "bhinn", "भिन्न", "fractions samjhao"],
-    "m-frac-mul": ["multiply fraction", "fraction multiplication", "guna"],
-    "m-frac-div": ["divide fraction", "division of fraction", "bhag"],
-    "m-pct": ["percent", "percentage", "pratishat", "प्रतिशत", "%"],
-    "m-pct-change": ["profit", "loss", "discount", "increase", "decrease", "munafa", "nuksan"],
-    "m-lin-eq": ["equation", "linear", "solve for x", "x nikalo", "samikaran", "समीकरण"],
-    "m-word": ["word problem", "story sum", "sawal"],
+                   "bhinn", "भिन्न", "fractions samjhao", "फ्रेक्शन", "फ्रैक्शन", "फ्रेक्शंस", "फ्रैक्शंस", "फ्रेक्शन्स"],
+    "m-frac-equiv": ["equivalent", "common denominator", "इक्विवेलेंट", "samaan bhinn"],
+    "m-frac-mul": ["multiply fraction", "fraction multiplication", "multiplying fraction", "guna", "multiplication",
+                   "गुणा", "मल्टीप्लिकेशन", "मल्टीप्लाई"],
+    "m-frac-div": ["divide fraction", "division of fraction", "dividing fraction", "bhag", "division", "divide",
+                   "डिवीजन", "डिविजन", "डिवाइड", "भाग"],
+    "m-pct": ["percent", "percentage", "pratishat", "प्रतिशत", "%", "परसेंटेज", "पर्सेंटेज", "परसेंट"],
+    "m-pct-change": ["profit", "loss", "discount", "increase", "decrease", "munafa", "nuksan",
+                     "प्रॉफिट", "प्रोफिट", "लॉस", "मुनाफा", "नुकसान", "डिस्काउंट"],
+    "m-lin-eq": ["equation", "linear", "solve for x", "x nikalo", "samikaran", "समीकरण", "इक्वेशन"],
+    "m-word": ["word problem", "story sum", "sawal", "वर्ड प्रॉब्लम"],
 }
+
+# Negation near a topic word ("fractions nahi", "not fractions", "फ्रेक्शंस नहीं") means "not this one".
+_NEG_AFTER = ("nahi", "nahin", "nai", "नहीं", "नही", "mat", "मत", "na ", "no ")
+_NEG_BEFORE = (" not ", " no ", "don't", "dont ", "instead of", " na ", " nahi ", "नहीं ", "बजाय")
 
 
 def graph() -> Graph:
@@ -73,11 +81,42 @@ def graph() -> Graph:
 
 
 def match_topic(text: str) -> str | None:
-    """Pick the concept a student asked for ("Guruji, mujhe fractions samjhao" -> fraction addition)."""
+    """Pick the concept a student asked for ("Guruji, mujhe fractions samjhao" -> fraction addition).
+
+    Every topic word is located; overlapping shorter matches give way to longer ones ("divide fraction" beats
+    "fraction"); a negated mention is dropped; of what remains, the last-mentioned topic wins, because a
+    correction comes last: "fractions nahi, mujhe division sikhao" -> dividing fractions.
+    """
     low = text.lower()
-    best, best_len = None, 0
+    hits: list[tuple[int, int, str]] = []
     for cid, words in TOPIC_WORDS.items():
         for w in words:
-            if w in low and len(w) > best_len:
-                best, best_len = cid, len(w)
-    return best
+            start = low.find(w)
+            while start != -1:
+                hits.append((start, start + len(w), cid))
+                start = low.find(w, start + 1)
+    hits.sort(key=lambda h: (-(h[1] - h[0]), h[0]))
+    kept: list[tuple[int, int, str]] = []
+    for h in hits:
+        if all(h[1] <= k[0] or h[0] >= k[1] for k in kept):
+            kept.append(h)
+    kept.sort()
+    negated: set[int] = set()
+    bound_negs: set[int] = set()            # positions of negation words already attached to the topic before them
+    for i, h in enumerate(kept):
+        tail = low[h[1]:h[1] + 10]
+        lead = len(tail) - len(tail.lstrip(" ,."))
+        if any(tail[lead:].startswith(n) for n in _NEG_AFTER):   # Hindi order: "fractions nahi"
+            negated.add(i)
+            bound_negs.add(h[1] + lead)
+    for i, h in enumerate(kept):                                 # English order: "not fractions"
+        lo = max(0, h[0] - 16)
+        window = " " + low[lo:h[0]]
+        for n in _NEG_BEFORE:
+            at = window.find(n)
+            if at != -1 and lo + at - 1 + (len(n) - len(n.lstrip())) not in bound_negs:
+                negated.add(i)
+    live = [h for i, h in enumerate(kept) if i not in negated]
+    if not live:
+        return None
+    return max(live, key=lambda h: h[0])[2]

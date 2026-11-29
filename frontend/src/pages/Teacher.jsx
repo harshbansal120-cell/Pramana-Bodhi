@@ -1,9 +1,10 @@
 import React, { useCallback, useEffect, useState } from 'react'
-import { api, masteryColor, pct, speak } from '../api.js'
+import { api, masteryColor, pct } from '../api.js'
 
 // Teacher Intelligence Studio: class-wide misconceptions, gaps, groups and practice.
 // Every number on this page is computed from students' recorded answers; spoken questions are
-// answered from the same tables.
+// answered from the same tables. Voice is the primary way in: the voice dock can open any section here
+// ("show me the heat map", "open Aarav's profile", "make a practice set") through the `focus` prop.
 
 const QUESTIONS = [
   'Which concepts are most students struggling with in Chapter 4?',
@@ -84,7 +85,7 @@ function StudentDetail({ id, onClose }) {
   )
 }
 
-export default function Teacher() {
+export default function Teacher({ agent, focus }) {
   const [ov, setOv] = useState(null)
   const [cur, setCur] = useState(null)
   const [q, setQ] = useState('')
@@ -104,22 +105,28 @@ export default function Teacher() {
   }, [])
   useEffect(() => { refresh(); api.get('/api/guru/curriculum').then(setCur) }, [refresh])
 
-  const ask = async (question) => {
-    if (!question.trim()) return
-    setBusy('ask'); setError('')
-    try {
-      const r = await api.post('/api/guru/teacher/ask', { question })
-      setAnswer({ question, ...r }); speak(r.answer, 'en')
-    } catch (e) { setError(e.message) }
-    setBusy('')
-  }
-  const dictate = () => {
-    const SR = window.SpeechRecognition || window.webkitSpeechRecognition
-    if (!SR) return setError('This browser has no speech recognition. Try Chrome.')
-    const rec = new SR(); rec.lang = 'en-IN'
-    rec.onresult = (e) => { const t = e.results[0][0].transcript; setQ(t); ask(t) }
-    rec.start()
-  }
+  // questions go through the same voice brain as speech, so typed and spoken questions behave identically
+  const ask = (question) => { if (question.trim()) { agent.send(question); setQ('') } }
+  const lastAgent = [...(agent?.turns || [])].reverse().find((t) => t.who === 'agent' && t.res)
+  useEffect(() => { if (lastAgent) setAnswer({ question: '', answer: lastAgent.text, ...lastAgent.res }) }, [lastAgent])  // eslint-disable-line react-hooks/exhaustive-deps
+
+  // voice-driven navigation inside the studio
+  useEffect(() => {
+    if (!focus) return
+    const go = (id) => setTimeout(() => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 150)
+    if (focus.view === 'student' && focus.id) setPick(focus.id)
+    if (focus.view === 'heatmap') go('t-heatmap')
+    if (focus.view === 'misconceptions') go('t-misconceptions')
+    if (focus.data?.practice) { setPractice(focus.data.practice); setOral(null); go('t-practice') }
+    if (focus.data?.oral) { setOral(focus.data.oral); setPractice(null); go('t-practice') }
+    if (focus.data?.demo_job) {
+      const poll = async () => {
+        const j = await api.get(`/api/guru/teacher/jobs/${focus.data.demo_job}`)
+        if (j.status === 'done') { setBusy(''); refresh() } else { setBusy(`seed ${j.done}/${j.total}`); setTimeout(poll, 1000) }
+      }
+      poll()
+    }
+  }, [focus])  // eslint-disable-line react-hooks/exhaustive-deps
   const seed = async () => {
     setBusy('seed'); setError('')
     const { job_id } = await api.post('/api/guru/teacher/demo-class?n=42')
@@ -151,21 +158,16 @@ export default function Teacher() {
         confirmed them with a follow-up question; every number is computed from students' recorded answers.</p>
 
       <div className="card ask-card">
-        <h3>Ask about your class</h3>
+        <h3>Ask about your class <small className="muted">or just say it, from any screen</small></h3>
         <div className="row">
           <input className="grow" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Which concepts are most students struggling with?"
             onKeyDown={(e) => e.key === 'Enter' && ask(q)} />
-          <button className="ghost" onClick={dictate}>🎙 Speak</button>
-          <button onClick={() => ask(q)} disabled={busy === 'ask'}>Ask</button>
+          <button onClick={() => ask(q)} disabled={agent?.state === 'thinking'}>Ask</button>
         </div>
         <div className="row wrap">{QUESTIONS.map((x) => <button key={x} className="ghost small" onClick={() => { setQ(x); ask(x) }}>{x}</button>)}</div>
         {answer && (
           <div className="t-answer">
-            <small className="muted">“{answer.question}”</small>
             <p>{answer.answer}</p>
-            {answer.intent === 'practice' && answer.data && Object.entries(answer.data).map(([g, set]) => (
-              <div key={g}><h4>{g}</h4><ol>{set.items.map((it, i) => <li key={i}>{it.question} <small className="muted">Answer: {it.answer}</small></li>)}</ol></div>
-            ))}
           </div>
         )}
       </div>
@@ -205,7 +207,7 @@ export default function Teacher() {
             </div>
           </div>
 
-          <div className="card">
+          <div className="card" id="t-misconceptions">
             <h3>Misconceptions across the class</h3>
             <table className="table">
               <thead><tr><th>Misconception</th><th>Type</th><th>Confirmed</th><th>Suspected</th><th>What students said</th><th>Suggested activity</th></tr></thead>
@@ -224,7 +226,7 @@ export default function Teacher() {
             </table>
           </div>
 
-          <div className="card">
+          <div className="card" id="t-heatmap">
             <h3>Class mastery <small className="muted">click a student for their profile and transcript</small></h3>
             <Heatmap roster={ov.roster} concepts={ov.concepts} onPick={setPick} />
           </div>
@@ -239,7 +241,7 @@ export default function Teacher() {
       ) : <div className="card"><p className="muted">No student has had a Guru lesson yet. Start one on the Guru page, or load the demo class.</p></div>}
 
       <div className="grid two">
-        <div className="card">
+        <div className="card" id="t-practice">
           <h3>Differentiated practice and oral tests</h3>
           <div className="row wrap">
             <select value={pForm.concept} onChange={(e) => setPForm({ ...pForm, concept: e.target.value })}>

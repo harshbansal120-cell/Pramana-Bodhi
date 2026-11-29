@@ -41,6 +41,8 @@ Teacher Intelligence Studio, built on the same engine. Full blueprint: [docs/GUR
 
 ![Guru benchmark](eval/results/guru_benchmark.png)
 
+**New: Mind Lab.** Learning DNA, cognitive twin, forgetting radar, Socratic debate, working checker (draw / photo / type), counterfactual teaching, transfer score, visual experiments, a teacher intervention simulator, Explain-My-Mistake and multilingual concept preservation. See [docs/INSIGHT.md](docs/INSIGHT.md).
+
 **Try it with no API key:** start the server (§15), open the **Guru** page and press the microphone (Chrome or
 Edge), or open **Teacher Studio** and press *Load a demo class (simulated students)*.
 

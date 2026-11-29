@@ -339,10 +339,12 @@ def schedule(student_id: str, minutes_per_day: int = 45):
 # --------------------------------------------------------------------------- Pramana Guru (voice-first Socratic maths)
 
 from .guru.routes import router as guru_router  # noqa: E402
+from .guru.insight_routes import router as insight_router  # noqa: E402
 from .agent.routes import router as agent_router  # noqa: E402
 from .voice.routes import router as voice_router  # noqa: E402
 
 app.include_router(guru_router)
+app.include_router(insight_router)   # Learning DNA, twin, radar, debate, working, transfer, experiments, simulator
 app.include_router(agent_router)   # the voice agent: the primary interface for students, teachers and parents
 app.include_router(voice_router)   # Gnani Prisma (STT) and Timbre (TTS) proxy
 

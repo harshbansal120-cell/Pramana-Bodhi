@@ -36,6 +36,7 @@ from . import tools, users
 CONCEPT_IDS = [c["id"] for c in curriculum.CONCEPTS]
 CONTEXT_IDS = [c for c in contexts.CONTEXTS if c != "neutral"]
 LANGS = ("en", "hinglish", "hi")
+LESSON_LANGS = LANGS + ("ta", "bn", "mr", "te")   # a lesson can switch to these; Guru translates with a term lock
 
 COMMON_ACTIONS = ("slower", "faster", "navigate", "chitchat", "clarify")
 ACTIONS = {
@@ -48,7 +49,7 @@ ACTIONS = {
                "cancel", "repeat", "help", *COMMON_ACTIONS),
 }
 VIEWS = {
-    "student": ("lesson", "mastery", "practice", "tutor", "speaking"),
+    "student": ("lesson", "mastery", "practice", "tutor", "speaking", "lab"),
     "teacher": ("home", "studio", "heatmap", "misconceptions", "practice", "student", "library", "evaluation", "voices"),
     "parent": ("home", "report"),
 }
@@ -170,7 +171,7 @@ def _schema(role: str) -> dict:
         action=llm.enum(*ACTIONS[role]),
         concept=llm.nullable(llm.enum(*CONCEPT_IDS)),
         context=llm.nullable(llm.enum(*CONTEXT_IDS)),
-        language=llm.nullable(llm.enum(*LANGS)),
+        language=llm.nullable(llm.enum(*LESSON_LANGS)),
         view=llm.nullable(llm.enum(*VIEWS[role])),
         student=llm.NSTR,
         group=llm.nullable(llm.enum("support", "on-track", "extend")),
@@ -221,7 +222,7 @@ def _llm_plan(role: str, user: dict, text: str, alternatives: list[str], detecte
         raise llm.LLMError(f"unknown action {plan.get('action')}")
     for k in PLAN_KEYS:
         plan.setdefault(k, None)
-    for k, allowed in (("concept", CONCEPT_IDS), ("context", CONTEXT_IDS), ("language", LANGS), ("view", VIEWS[role]),
+    for k, allowed in (("concept", CONCEPT_IDS), ("context", CONTEXT_IDS), ("language", LESSON_LANGS), ("view", VIEWS[role]),
                        ("speech_focus", SA.FOCUS), ("subject", VP.SUBJECTS), ("moment", VP.MOMENTS),
                        ("voice_op", VOICE_OPS), ("message_kind", MSG.KINDS), ("urgency", MSG.URGENCY)):
         if plan.get(k) not in allowed:
@@ -725,7 +726,10 @@ def _teacher(db: DB, uid: str, text: str, plan: dict, source: str, error: str | 
             return _out("teacher", llm_say, lang, plan, source, error)
         ans = TS.ask(db, text)
         nav = {"view": "student", "id": ans["data"]["id"]} if ans["intent"] == "student" else None
-        return _out("teacher", ans["answer"], "en", plan, source, error, navigate=nav, data={"intent": ans["intent"], "result": ans["data"]})
+        data = {"intent": ans["intent"], "result": ans["data"]}
+        if ans["intent"] == "simulate":                # "what happens if I spend 20 minutes on fractions?"
+            nav, data["simulation"] = {"view": "studio"}, ans["data"]["simulation"]
+        return _out("teacher", ans["answer"], "en", plan, source, error, navigate=nav, data=data)
     if a == "student_report":
         st = tools.find_student(db, plan.get("student") or text, [{"id": s["id"], "name": s["name"]} for s in ov["roster"]]) \
             or tools.find_student(db, plan.get("student") or text)

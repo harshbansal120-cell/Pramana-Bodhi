@@ -175,8 +175,8 @@ def _seed_demo(job: str, n: int) -> None:
     for i, bugs in enumerate(specs):
         sid = f"demo{i:02d}"
         if sid in old:
-            db.x("DELETE FROM guru_turns WHERE student_id=?", (sid,))
-            db.x("DELETE FROM guru_hypotheses WHERE student_id=?", (sid,))
+            for table in memory.STUDENT_TABLES:
+                db.x(f"DELETE FROM {table} WHERE student_id=?", (sid,))
             db.x("DELETE FROM mastery WHERE student_id=?", (sid,))
             db.x("DELETE FROM events WHERE student_id=?", (sid,))
             db.x("DELETE FROM students WHERE id=?", (sid,))
@@ -214,9 +214,10 @@ def demo_job(job: str):
 def remove_demo():
     ids = db.get_kv("guru:demo_students", []) or []
     for sid in ids:
-        for table, col in (("guru_turns", "student_id"), ("guru_hypotheses", "student_id"), ("guru_alerts", "student_id"),
-                           ("mastery", "student_id"), ("events", "student_id"), ("students", "id")):
+        for table, col in tuple((t, "student_id") for t in memory.STUDENT_TABLES) + (
+                ("mastery", "student_id"), ("events", "student_id"), ("students", "id")):
             db.x(f"DELETE FROM {table} WHERE {col}=?", (sid,))
         db.set_kv(S._key(sid), None)
     db.set_kv("guru:demo_students", [])
     return {"removed": len(ids)}
+

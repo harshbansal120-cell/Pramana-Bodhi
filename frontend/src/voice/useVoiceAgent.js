@@ -7,8 +7,8 @@ import { BCP, browserText, domCommand, isEcho, naturalSpeak, shouldBargeIn } fro
 
 // The voice agent, shared by every page: one conversation per signed-in user (student, teacher or parent).
 //
-// Provider : Gemini Live when the server has a Gemini key (streaming, lowest latency), else Gnani, else the browser.
-//            If Live fails to connect, the conversation falls back to Gnani (if configured) or the browser by itself.
+// Provider : Gnani (Prisma STT + Timbre TTS) is primary; if Gnani fails mid-conversation the conversation moves to
+//            Gemini Live by itself (when the server has a Gemini key), else the browser voice.
 // Speech in : Gnani Prisma v3.0 through /api/voice/stt (utterances cut by our VAD, with acoustic features of how
 //             it was said), or the browser's speech recognition when no Gnani key is configured; then our recorder
 //             runs alongside only to measure how the student sounds (/api/voice/features).
@@ -51,6 +51,7 @@ export function useVoiceAgent({ role, user, view, childId, onNavigate, onData, i
   const [error, setError] = useState('')
   const [level, setLevel] = useState(0)
   const [browserLang, setBrowserLang] = useState(BROWSER_LANG[user?.language] || 'en-IN')
+  const [speechLang, setSpeechLangState] = useState(user?.language || 'hinglish')   // the conversation's language (any Gnani language)
   const [capture, setCaptureState] = useState(null)     // {kind:'voice_take', persona_id, line, lines}
   const [voice, setVoice] = useState(null)              // persona speaking right now ({label, teacher, cloned})
   const [speed, setSpeed] = useState(1)
@@ -86,8 +87,10 @@ export function useVoiceAgent({ role, user, view, childId, onNavigate, onData, i
   const liveFailedRef = useRef(false)    // Live failed once this page load: use the fallback stack
   const fromLiveRef = useRef(false)      // the reply being handled will be spoken by Live itself (tool result)
   const [provider, setProvider] = useState('browser')
-  const useLive = status?.voice === 'live' && !liveFailedRef.current
-  const gnani = useLive ? false : !!(status?.gnani?.ready || (status?.voice === 'live' && status?.gnani?.configured))
+  const gnaniFailedRef = useRef(false)   // Gnani failed this page load: Gemini Live (the fallback) takes over
+  const [, setFellBack] = useState(0)
+  const useLive = (status?.voice === 'live' || (gnaniFailedRef.current && !!status?.live?.available)) && !liveFailedRef.current
+  const gnani = useLive ? false : !gnaniFailedRef.current && !!(status?.gnani?.ready || (status?.voice === 'live' && status?.gnani?.configured))
   const gnaniRef = useRef(false)
   gnaniRef.current = gnani
   const useLiveRef = useRef(false)
@@ -212,6 +215,7 @@ export function useVoiceAgent({ role, user, view, childId, onNavigate, onData, i
         firstAudio('gnani')
         return
       } catch (e) {
+        if (fallToLiveRef.current?.(`Gnani voice: ${String(e.message || e).slice(0, 80)}`, res.speak || res.say)) return
         setError(`Gnani voice unavailable, using the browser voice. ${String(e.message || e).slice(0, 120)}`)
       }
     }
@@ -234,6 +238,7 @@ export function useVoiceAgent({ role, user, view, childId, onNavigate, onData, i
     const c = ctxRef.current
     if (res.lang && BCP[res.lang]) {
       langRef.current = res.lang
+      setSpeechLangState(res.lang)
       if (BCP[res.lang] !== c.browserLang) { c.browserLang = BCP[res.lang]; setBrowserLang(BCP[res.lang]) }
     }
     if (res.ui_action) runAction(res.ui_action)
@@ -401,6 +406,7 @@ export function useVoiceAgent({ role, user, view, childId, onNavigate, onData, i
       if (!overGuru(r.text, opts)) { if (guruTalking()) setState('speaking'); return }
       await send(r.text, opts)
     } catch (e) {
+      if (fallToLiveRef.current?.(`Gnani speech recognition: ${String(e.message || e).slice(0, 80)}`)) return
       setError(`Speech recognition: ${e.message}`)
       setState(liveRef.current ? 'listening' : 'idle')
     }
@@ -534,6 +540,22 @@ export function useVoiceAgent({ role, user, view, childId, onNavigate, onData, i
   const startRef = useRef(null)
   startRef.current = start
 
+  // Gnani failed (key rejected, network, quota): continue the same conversation on Gemini Live, the fallback stack
+  const fallToLiveRef = useRef(null)
+  fallToLiveRef.current = (why, thenSay) => {
+    if (gnaniFailedRef.current || !status?.live?.available || liveFailedRef.current || captureRef.current || !liveRef.current) return false
+    gnaniFailedRef.current = true
+    gnaniRef.current = false
+    sttRef.current?.close(); sttRef.current = null
+    recRef.current?.stop(); recRef.current = null
+    setError(`${why}. Switched to Gemini Live.`)
+    setFellBack((n) => n + 1)
+    startLive().then((ok) => {
+      if (ok) { if (thenSay) liveRef2.current?.say(thenSay) } else { setProvider('browser'); startBrowserListening() }
+    })
+    return true
+  }
+
   // while a recording line is awaited the browser recogniser must not take the microphone's words
   useEffect(() => {
     if (capture) {
@@ -543,13 +565,26 @@ export function useVoiceAgent({ role, user, view, childId, onNavigate, onData, i
     }
   }, [capture, ensureRecorder])
 
+  // the person picks the language to be heard in (the dock): Gnani's language hints and the browser recogniser follow
+  const setSpeechLang = useCallback((code) => {
+    if (!BCP[code]) return
+    langRef.current = code
+    setSpeechLangState(code)
+    ctxRef.current.browserLang = BCP[code]
+    setBrowserLang(BCP[code])
+    const c = ctxRef.current
+    if (c.user) api.patch(`/api/agent/users/${c.role}/${c.user.id}`, { language: code }).catch(() => {})   // Guru replies in it from now on
+    if (liveRef.current && !gnaniRef.current && !liveRef2.current?.open && !captureRef.current) startBrowserListening()
+    if (sttRef.current) { sttRef.current.close(); sttRef.current = null; if (liveRef.current) startRef.current?.() }   // reopen with new hints
+  }, [startBrowserListening])
+
   const toggle = useCallback(() => { if (liveRef.current) stopAll(); else start() }, [start])  // eslint-disable-line react-hooks/exhaustive-deps
   const replay = useCallback((res) => speak(res), [speak])
   const cancelCapture = useCallback(() => { setCapture(null); if (liveRef.current) afterSpeech() }, [])  // eslint-disable-line react-hooks/exhaustive-deps
 
   return {
     status, brainHealth, gnani, provider, turns, setTurns, state, live, caption, error, level, voiceOut, setVoiceOut,
-    browserLang, setBrowserLang, send, start, stop: stopAll, toggle, stopSpeaking, replay, speak,
+    browserLang, setBrowserLang, speechLang, setSpeechLang, send, start, stop: stopAll, toggle, stopSpeaking, replay, speak,
     capture, cancelCapture, voice, speed,
     setLocalHandler: (fn) => { localRef.current = fn },
     // a page registers what can be done on it by voice: [{id, label, keywords, run(args)}]; returns an unregister fn

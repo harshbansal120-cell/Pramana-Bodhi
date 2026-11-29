@@ -94,7 +94,9 @@ def rules_action(role: str, text: str, live: bool = False) -> str | None:
         if MY_HW_RE.search(text) and not re.search(r"\d", text):
             return "my_homework"
     elif role == "parent" and PARENT_SCHOOL_RE.search(text) and not CV.WEEKLY_P_RE.search(text):
-        return "school_update"
+        specific = CV.FV.rules_action(role, text)            # "why is he weak", "compare tests", "when he was absent"
+        return specific if specific in ("why_struggling", "absence_info", "compare_tests", "attendance_report", "talk_to_teacher",
+                                        "weekly_briefing") else "school_update"
     return CV.rules_action(role, text)
 
 

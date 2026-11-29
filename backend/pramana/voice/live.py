@@ -78,14 +78,28 @@ def provider() -> str:
     """The voice stack the browser should use right now."""
     from . import gnani
 
+    # Gnani (Prisma + Timbre) is the primary voice stack; Gemini Live is the fallback (the browser decides to fall back
+    # when Gnani fails at run time, see `fallback()`). PRAMANA_VOICE=live still makes Live primary on purpose.
     want = config.VOICE_PROVIDER
     if want == "browser":
         return "browser"
-    if want == "gnani":
-        return "gnani" if gnani.available() else "browser"
-    if want in ("live", "auto") and available():
+    if want == "live" and available():
         return "live"
-    return "gnani" if gnani.available() else "browser"
+    if gnani.available():
+        return "gnani"
+    return "live" if available() else "browser"
+
+
+def fallback() -> str | None:
+    """What the browser switches to if the primary stack fails mid-conversation."""
+    from . import gnani
+
+    p = provider()
+    if p == "gnani":
+        return "live" if available() else "browser"
+    if p == "live":
+        return "gnani" if gnani.available() else "browser"
+    return None
 
 
 def setup_message(purpose: str = "agent") -> dict:

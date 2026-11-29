@@ -364,11 +364,13 @@ from .guru.insight_routes import router as insight_router  # noqa: E402
 from .school.routes import router as school_router  # noqa: E402
 from .school.lowres_routes import router as lowres_router  # noqa: E402
 from .core.routes import router as core_router  # noqa: E402
+from .core.family_routes import router as family_router  # noqa: E402
 from .agent.routes import router as agent_router  # noqa: E402
 from .voice.routes import router as voice_router  # noqa: E402
 
 app.include_router(guru_router)
 app.include_router(core_router)      # the Intelligence Core: shared student, teacher and parent intelligence
+app.include_router(family_router)    # the Parent Learning & Engagement Portal (same records as students and teachers)
 app.include_router(lowres_router)    # classroom mode, shared devices, offline packs, phone (IVR)
 app.include_router(school_router)    # classes, rosters, attendance, content, homework, interventions
 app.include_router(insight_router)   # Learning DNA, twin, radar, debate, working, transfer, experiments, simulator

@@ -25,15 +25,17 @@ def keys(monkeypatch):
     return set_
 
 
-def test_provider_prefers_live_then_gnani_then_browser(keys):
+def test_provider_prefers_gnani_then_live_then_browser(keys):
     keys(gemini=True, gnani_key=True)
-    assert live.provider() == "live"
+    assert live.provider() == "gnani" and live.fallback() == "live"     # Gnani primary, Gemini Live the fallback
+    keys(gemini=True, gnani_key=False)
+    assert live.provider() == "live" and live.fallback() == "browser"
     keys(gemini=False, gnani_key=True)
-    assert live.provider() == "gnani"
+    assert live.provider() == "gnani" and live.fallback() == "browser"
     keys(gemini=False, gnani_key=False)
     assert live.provider() == "browser"
-    keys(gemini=True, gnani_key=True, provider="gnani")
-    assert live.provider() == "gnani"                 # Gnani can still be forced
+    keys(gemini=True, gnani_key=True, provider="live")
+    assert live.provider() == "live" and live.fallback() == "gnani"     # Live can still be forced
 
 
 def test_token_locks_model_and_tool(keys, monkeypatch):

@@ -80,6 +80,34 @@ function AssignmentEditor({ id, onClose, onChanged }) {
   )
 }
 
+// Parents who asked to be linked to a student without the school code: the teacher approves (or says "approve Meena")
+function LinkRequests({ user, refreshKey }) {
+  const [reqs, setReqs] = useState([])
+  const [pick, setPick] = useState({})
+  const load = () => api.get('/api/family/link-requests').then(setReqs).catch(() => setReqs([]))
+  useEffect(() => { load() }, [refreshKey])  // eslint-disable-line react-hooks/exhaustive-deps
+  if (!reqs.length) return null
+  const decide = async (r, approve) => {
+    await api.post(`/api/family/link-requests/${r.id}`, { approve, teacher_id: user.id, student_id: pick[r.id] || r.candidates[0]?.id || null })
+    load()
+  }
+  return (
+    <div className="card">
+      <h3>Parents waiting to be linked <small className="muted">they see nothing until you approve</small></h3>
+      {reqs.map((r) => (
+        <div key={r.id} className="row wrap hw-row">
+          <span className="grow small"><b>{r.parent_name}</b> says their child is “{r.child_name}”</span>
+          {r.candidates.length > 1
+            ? <select value={pick[r.id] || ''} onChange={(e) => setPick({ ...pick, [r.id]: e.target.value })}><option value="">Which student?</option>{r.candidates.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select>
+            : <small className="muted">{r.candidates[0]?.name || 'no matching student'}</small>}
+          <button className="small" disabled={!r.candidates.length || (r.candidates.length > 1 && !pick[r.id])} onClick={() => decide(r, true)}>Approve</button>
+          <button className="ghost small" onClick={() => decide(r, false)}>Decline</button>
+        </div>
+      ))}
+    </div>
+  )
+}
+
 export default function Classroom({ user, curriculum, refreshKey, agent }) {
   const [classes, setClasses] = useState([])
   const [cid, setCid] = useState(null)
@@ -163,6 +191,7 @@ export default function Classroom({ user, curriculum, refreshKey, agent }) {
       <p className="lead">Classes, students, attendance, material, homework and quizzes. You can say all of this too: “Create Class 8 Maths section B
         and add these students”, “sab present, Diya absent”, “give homework on percentages due Friday”, “which students need help?”</p>
       {msg && <p className="note info">{msg}</p>}
+      <LinkRequests user={user} refreshKey={refreshKey} />
 
       <div className="row wrap">
         <select value={cid || ''} onChange={(e) => setCid(e.target.value)}>

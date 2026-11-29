@@ -22,6 +22,11 @@ const EXAMPLES = {
     'Teacher ko bata dijiye ki kal tabiyat kharab thi, homework nahi hua',
     'Teacher ka jawab aaya kya?',
     'Woh bolne mein kaisa hai, pronunciation theek hai?',
+    'Is hafte ki report sunao',
+    'Maths mein mushkil kyun ho rahi hai?',
+    'Jab woh absent tha tab kya hua?',
+    'Teacher se milna hai',
+    'Pichhle do test ki tulna karo',
   ],
 }
 

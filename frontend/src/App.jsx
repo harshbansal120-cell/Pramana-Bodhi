@@ -8,46 +8,65 @@ import Dashboard from './pages/Dashboard.jsx'
 import Evaluation from './pages/Evaluation.jsx'
 import Guru from './pages/Guru.jsx'
 import Teacher from './pages/Teacher.jsx'
+import Parent from './pages/Parent.jsx'
+import VoiceHome from './pages/VoiceHome.jsx'
+import VoiceStudio from './pages/VoiceStudio.jsx'
+import Speaking from './pages/Speaking.jsx'
+import VoiceDock from './voice/VoiceDock.jsx'
+import { useVoiceAgent } from './voice/useVoiceAgent.js'
+import { listenOnce, speakOnce } from './voice/once.js'
 
-const PAGES = [
-  ['guru', 'Guru', 'Voice lesson that diagnoses thinking'],
-  ['teacher', 'Teacher Studio', 'Class misconceptions and gaps'],
-  ['library', 'Library', 'Sources and ingestion'],
-  ['tutor', 'Tutor', 'Source-grounded chat'],
-  ['practice', 'Practice', 'Quizzes and mock exams'],
-  ['dashboard', 'Dashboard', 'Mastery and study plan'],
-  ['evaluation', 'Evaluation', 'Measured results'],
-]
+// Three kinds of user. For each, the first page is a voice conversation; the dashboards are secondary
+// screens that the voice can open. The voice dock is on every page.
+const NAV = {
+  student: [['guru', 'Guru', 'Talk to your teacher'], ['dashboard', 'My progress', 'Mastery and study plan'],
+    ['speaking', 'Speaking', 'Pronunciation and expression'], ['practice', 'Practice', 'Quizzes and mock exams'],
+    ['tutor', 'Doubts', 'Source-grounded chat']],
+  teacher: [['home', 'Assistant', 'Ask about your class'], ['voices', 'My voice', 'Your voice and phrases for Guru'],
+    ['teacher', 'Teacher Studio', 'Misconceptions, gaps, practice'],
+    ['library', 'Library', 'Sources and ingestion'], ['evaluation', 'Evaluation', 'Measured results']],
+  parent: [['home', 'Assistant', 'Ask about your child'], ['report', 'Child report', 'Progress in plain words']],
+}
+const ROLE_INFO = {
+  student: ['Student', 'Learn maths by talking to Guru', '🎒'],
+  teacher: ['Teacher', 'Understand how your class thinks', '🧑‍🏫'],
+  parent: ['Parent', "Follow your child's learning", '🏠'],
+}
+// agent `navigate.view` -> page
+const VIEW_PAGE = {
+  student: { lesson: 'guru', mastery: 'dashboard', practice: 'practice', tutor: 'tutor', speaking: 'speaking' },
+  teacher: { home: 'home', voices: 'voices', studio: 'teacher', heatmap: 'teacher', misconceptions: 'teacher', practice: 'teacher', student: 'teacher',
+    library: 'library', evaluation: 'evaluation' },
+  parent: { home: 'home', report: 'report' },
+}
+const PAGE_VIEW = { guru: 'lesson', dashboard: 'mastery', practice: 'practice', tutor: 'tutor', home: 'home', teacher: 'studio',
+  library: 'library', evaluation: 'evaluation', report: 'report', speaking: 'speaking', voices: 'voices' }
 
-function Onboarding({ onDone, onCancel, existing }) {
-  const [form, setForm] = useState(existing || { name: '', level: 'beginner', language: 'en', exam_date: '' })
+function StudentForm({ onDone, onCancel, existing }) {
+  const [form, setForm] = useState(existing || { name: '', level: 'beginner', language: 'hinglish', exam_date: '' })
   const [busy, setBusy] = useState(false)
   const set = (k) => (e) => setForm({ ...form, [k]: e.target.value })
   const save = async () => {
     setBusy(true)
-    const body = { ...form, exam_date: form.exam_date || null }
+    const body = { name: form.name, level: form.level, language: form.language, exam_date: form.exam_date || null }
     const s = existing ? await api.patch(`/api/students/${existing.id}`, body) : await api.post('/api/students', body)
-    onDone(s, !existing)
+    onDone({ ...s, role: 'student' })
   }
   return (
     <div className="modal-backdrop">
       <div className="modal">
-        <h2>{existing ? 'Edit profile' : 'Welcome to Pramana'}</h2>
-        {!existing && <p className="muted">Three questions set your starting point. A short diagnostic quiz then
-          replaces this guess with measured mastery.</p>}
-        <label>Your name<input value={form.name} onChange={set('name')} placeholder="e.g. Asha" autoFocus /></label>
-        <label>How well do you know this subject?
+        <h2>{existing ? 'Edit profile' : 'New student'}</h2>
+        <label>Name<input value={form.name} onChange={set('name')} placeholder="e.g. Asha" autoFocus /></label>
+        <label>How well do you know maths?
           <select value={form.level} onChange={set('level')}>
             <option value="beginner">New to it</option>
             <option value="intermediate">Seen it before, rusty</option>
             <option value="advanced">Comfortable, revising for an exam</option>
           </select>
         </label>
-        <label>Explain to me in
+        <label>Guru usually speaks
           <select value={form.language} onChange={set('language')}>
-            <option value="en">English</option>
-            <option value="hinglish">Hinglish</option>
-            <option value="hi">Hindi</option>
+            <option value="hinglish">Hinglish</option><option value="en">English</option><option value="hi">Hindi</option>
           </select>
         </label>
         <label>Exam date (optional)<input type="date" value={form.exam_date || ''} onChange={set('exam_date')} /></label>
@@ -60,40 +79,187 @@ function Onboarding({ onDone, onCancel, existing }) {
   )
 }
 
-export default function App() {
-  const [page, setPage] = useState('guru')
+function AdultForm({ role, existing, onDone, onCancel }) {
+  const [name, setName] = useState(existing?.name || '')
+  const [language, setLanguage] = useState(existing?.language || 'hinglish')
+  const [children, setChildren] = useState((existing?.children || []).map((c) => c.id))
   const [students, setStudents] = useState([])
-  const [student, setStudent] = useState(null)
+  useEffect(() => { if (role === 'parent') api.get('/api/students').then(setStudents) }, [role])
+  const save = async () => {
+    const u = existing
+      ? await api.patch(`/api/agent/users/${role}/${existing.id}`, { name, language, children })
+      : await api.post('/api/agent/users', { name, role, language, children })
+    onDone(u)
+  }
+  return (
+    <div className="modal-backdrop">
+      <div className="modal">
+        <h2>{existing ? 'Edit profile' : `New ${role}`}</h2>
+        <label>Name<input value={name} onChange={(e) => setName(e.target.value)} autoFocus /></label>
+        <label>Reply to me in
+          <select value={language} onChange={(e) => setLanguage(e.target.value)}>
+            <option value="hinglish">Hinglish</option><option value="en">English</option><option value="hi">Hindi</option>
+          </select>
+        </label>
+        {role === 'parent' && (
+          <div>
+            <small className="muted">Your child (you will only hear about the children you link)</small>
+            {students.length === 0 && <p className="muted small">No student profiles yet. Ask your child to create one first.</p>}
+            <div className="row wrap">{students.map((s) => (
+              <label key={s.id} className="check-row"><input type="checkbox" checked={children.includes(s.id)}
+                onChange={(e) => setChildren(e.target.checked ? [...children, s.id] : children.filter((x) => x !== s.id))} /> {s.name}</label>
+            ))}</div>
+          </div>
+        )}
+        <div className="row end">
+          {onCancel && <button className="ghost" onClick={onCancel}>Cancel</button>}
+          <button disabled={!name.trim()} onClick={save}>{existing ? 'Save' : 'Continue'}</button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+// Sign in by speaking: "Main Sunita, teacher hoon". Asks only for what is missing and waits for a spoken yes.
+function VoiceSignIn({ onPick }) {
   const [status, setStatus] = useState(null)
-  const [viewer, setViewer] = useState(null)        // {unit, quote}
-  const [modal, setModal] = useState(null)          // 'new' | 'edit'
+  const [busy, setBusy] = useState(false)
+  const [lines, setLines] = useState([])
+  const [err, setErr] = useState('')
+  useEffect(() => { api.get('/api/agent/status').then(setStatus).catch(() => setStatus({})) }, [])
+  const gnani = !!status?.gnani?.ready
+  const run = async () => {
+    setBusy(true); setErr('')
+    let state = null
+    try {
+      let res = await api.post('/api/agent/identify', { text: '', state })
+      for (let turn = 0; turn < 8; turn++) {
+        setLines((l) => [...l, { who: 'agent', text: res.say }])
+        await speakOnce(res, gnani)
+        if (res.done) {
+          try { sessionStorage.setItem('pramana.autolive', '1') } catch { /* storage */ }
+          onPick(res.done.role, res.done.user)
+          return
+        }
+        state = res.state
+        const heard = await listenOnce(gnani, { lang: res.lang === 'en' ? 'en-IN' : 'hi-IN' })
+        if (heard.text) setLines((l) => [...l, { who: 'user', text: heard.text }])
+        res = await api.post('/api/agent/identify', { text: heard.text || '', state })
+      }
+    } catch (e) { setErr(e.message) }
+    setBusy(false)
+  }
+  return (
+    <div className="voice-signin">
+      <button className={`orb big ${busy ? 'on' : ''}`} onClick={busy ? undefined : run} aria-label="Sign in by speaking">🎙</button>
+      <div>
+        <b>Tap once and say who you are</b>
+        <p className="muted small">For example: “Main Sunita, teacher hoon”, “I am Ravi, a student” or “Main Asha ki mummy hoon”.</p>
+        {lines.slice(-4).map((l, i) => <p key={i} className={`small signin-${l.who}`}>{l.who === 'user' ? '🗣 ' : ''}{l.text}</p>)}
+        {err && <p className="note bad small">{err}</p>}
+      </div>
+    </div>
+  )
+}
+
+function Welcome({ onPick }) {
+  const [role, setRole] = useState(null)
+  const [list, setList] = useState([])
+  const [creating, setCreating] = useState(false)
+  useEffect(() => { if (role) api.get(`/api/agent/users?role=${role}`).then(setList).catch(() => setList([])) }, [role])
+  return (
+    <div className="welcome">
+      <div className="brand big"><div className="brand-mark">प्र</div><div><b>Pramāṇa Guru</b><small>understands how you think</small></div></div>
+      {!role ? (
+        <>
+          <VoiceSignIn onPick={onPick} />
+          <h2>…or tap who you are</h2>
+          <div className="role-cards">
+            {Object.entries(ROLE_INFO).map(([r, [label, hint, icon]]) => (
+              <button key={r} className="role-card" onClick={() => setRole(r)}><span>{icon}</span><b>{label}</b><small>{hint}</small></button>
+            ))}
+          </div>
+          <p className="muted small">Everything works by voice, in English, Hindi or Hinglish. The screens are there when you want them.</p>
+        </>
+      ) : (
+        <>
+          <h2>{ROLE_INFO[role][0]}: who are you?</h2>
+          <div className="profile-list">
+            {list.map((u) => <button key={u.id} className="ghost" onClick={() => onPick(role, u)}>{u.name}</button>)}
+            <button onClick={() => setCreating(true)}>+ New {ROLE_INFO[role][0].toLowerCase()}</button>
+          </div>
+          <button className="ghost small" onClick={() => setRole(null)}>← Back</button>
+        </>
+      )}
+      {creating && role === 'student' && <StudentForm onDone={(u) => onPick(role, u)} onCancel={() => setCreating(false)} />}
+      {creating && role !== 'student' && <AdultForm role={role} onDone={(u) => onPick(role, u)} onCancel={() => setCreating(false)} />}
+    </div>
+  )
+}
+
+export default function App() {
+  const [session, setSession] = useState(null)        // {role, user}
+  const [page, setPage] = useState(null)
+  const [status, setStatus] = useState(null)
+  const [viewer, setViewer] = useState(null)
+  const [editing, setEditing] = useState(false)
   const [practiceIntent, setPracticeIntent] = useState(null)
+  const [focus, setFocus] = useState(null)            // voice-driven focus for secondary screens
+  const [childId, setChildId] = useState(null)
+  const [refreshKey, setRefreshKey] = useState(0)
+  const role = session?.role
+  const user = session?.user
 
   const refreshStatus = useCallback(() => api.get('/api/status').then(setStatus).catch(() => setStatus(null)), [])
-
   useEffect(() => {
     refreshStatus()
-    api.get('/api/students').then((list) => {
-      setStudents(list)
-      const saved = localStorage.getItem('pramana.student')
-      setStudent(list.find((s) => s.id === saved) || list[0] || null)
-    })
-  }, [refreshStatus])
+    let saved = null
+    try { saved = JSON.parse(localStorage.getItem('pramana.session') || 'null') } catch { /* storage unavailable */ }
+    if (saved?.role && saved?.id) {
+      api.get(`/api/agent/users?role=${saved.role}`).then((list) => {
+        const u = list.find((x) => x.id === saved.id)
+        if (u) pick(saved.role, u)
+      }).catch(() => {})
+    }
+  }, [refreshStatus])  // eslint-disable-line react-hooks/exhaustive-deps
 
-  useEffect(() => { if (student) localStorage.setItem('pramana.student', student.id) }, [student])
-
-  const openSource = useCallback((unit, quote) => setViewer({ unit, quote }), [])
-  const startPractice = (intent) => { setPracticeIntent(intent); setPage('practice') }
-
-  const onStudentSaved = (s, isNew) => {
-    setStudents((list) => (isNew ? [...list, s] : list.map((x) => (x.id === s.id ? s : x))))
-    setStudent(s)
-    setModal(null)
-    if (isNew && status?.kb.concepts && page !== 'guru') startPractice({ mode: 'diagnostic' })
+  function pick(r, u) {
+    setSession({ role: r, user: u })
+    setPage(NAV[r][0][0])
+    setChildId(r === 'parent' ? u.children?.[0]?.id || null : null)
+    try { localStorage.setItem('pramana.session', JSON.stringify({ role: r, id: u.id })) } catch { /* storage unavailable */ }
   }
 
+  const onNavigate = useCallback((nav, res) => {
+    const target = VIEW_PAGE[role]?.[nav.view]
+    if (target) setPage(target)
+    if (nav.child) setChildId(nav.child)
+    setFocus({ ...nav, data: res?.data, n: Date.now() })
+  }, [role])
+  const onData = useCallback((data) => {
+    if (data?.voices_changed || data?.sent || data?.messages) setRefreshKey((k) => k + 1)
+    if (data?.demo_job) {
+      const poll = async () => {
+        const j = await api.get(`/api/guru/teacher/jobs/${data.demo_job}`)
+        if (j.status === 'done') setRefreshKey((k) => k + 1); else setTimeout(poll, 1500)
+      }
+      poll()
+    }
+  }, [])
+
+  const agent = useVoiceAgent({ role, user, view: PAGE_VIEW[page], childId, onNavigate, onData })
+
+  if (!session) return <Welcome onPick={pick} />
+
+  const signOut = () => {
+    agent.stop()
+    setSession(null)
+    try { localStorage.removeItem('pramana.session') } catch { /* storage unavailable */ }
+  }
+  const openSource = (unit, quote) => setViewer({ unit, quote })
+  const startPractice = (intent) => { setPracticeIntent(intent); setPage('practice') }
+  const student = role === 'student' ? user : null
   const ctx = { student, status, openSource, startPractice, refreshStatus, setPage }
-  const needsStudent = !['library', 'evaluation', 'teacher'].includes(page) && !student
 
   return (
     <div className={`shell ${viewer ? 'with-viewer' : ''}`}>
@@ -102,49 +268,44 @@ export default function App() {
           <div className="brand-mark">प्र</div>
           <div><b>Pramāṇa Guru</b><small>understands how you think</small></div>
         </div>
-        {PAGES.map(([id, label, hint]) => (
+        {NAV[role].map(([id, label, hint]) => (
           <button key={id} className={`nav ${page === id ? 'active' : ''}`} onClick={() => setPage(id)}>
             <span>{label}</span><small>{hint}</small>
           </button>
         ))}
         <div className="spacer" />
         <div className="student-box">
-          <small>Student</small>
-          {students.length > 0 && (
-            <select value={student?.id || ''} onChange={(e) => setStudent(students.find((s) => s.id === e.target.value))}>
-              {students.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-            </select>
-          )}
+          <small>{ROLE_INFO[role][0]}</small>
+          <b>{user.name}</b>
           <div className="row">
-            <button className="ghost small" onClick={() => setModal('new')}>New student</button>
-            {student && <button className="ghost small" onClick={() => setModal('edit')}>Edit</button>}
+            <button className="ghost small" onClick={() => setEditing(true)}>Edit profile</button>
+            <button className="ghost small" onClick={signOut}>Switch user</button>
           </div>
         </div>
       </nav>
 
       <main className="main">
-        {needsStudent ? (
-          <div className="empty">
-            <h2>Create a student profile first</h2>
-            <p className="muted">Pramana tracks mastery per student.</p>
-            <button onClick={() => setModal('new')}>New student</button>
-          </div>
-        ) : (
-          <>
-            {page === 'guru' && <Guru {...ctx} />}
-            {page === 'teacher' && <Teacher {...ctx} />}
-            {page === 'library' && <Library {...ctx} />}
-            {page === 'tutor' && <Tutor {...ctx} />}
-            {page === 'practice' && <Practice {...ctx} intent={practiceIntent} clearIntent={() => setPracticeIntent(null)} />}
-            {page === 'dashboard' && <Dashboard {...ctx} />}
-            {page === 'evaluation' && <Evaluation />}
-          </>
-        )}
+        <div className="main-scroll">
+          {page === 'guru' && <Guru {...ctx} agent={agent} />}
+          {page === 'dashboard' && <Dashboard {...ctx} />}
+          {page === 'speaking' && <Speaking {...ctx} agent={agent} />}
+          {page === 'voices' && <VoiceStudio user={user} agent={agent} refreshKey={refreshKey} />}
+          {page === 'practice' && <Practice {...ctx} intent={practiceIntent} clearIntent={() => setPracticeIntent(null)} />}
+          {page === 'tutor' && <Tutor {...ctx} />}
+          {page === 'home' && <VoiceHome role={role} user={user} agent={agent} childId={childId} setChildId={setChildId} refreshKey={refreshKey} />}
+          {page === 'teacher' && <Teacher {...ctx} agent={agent} focus={focus} refreshKey={refreshKey} />}
+          {page === 'library' && <Library {...ctx} />}
+          {page === 'evaluation' && <Evaluation />}
+          {page === 'report' && <Parent user={user} childId={childId} setChildId={setChildId} />}
+        </div>
+        <VoiceDock agent={agent} compact={!['guru', 'home', 'speaking', 'voices'].includes(page)}
+          placeholder={role === 'student' ? "…or type, e.g. 'I think 3/9 because 1 plus 2 is 3'" : role === 'teacher'
+            ? '…or type, e.g. "kaun se bachche percentage mein kamzor hain?"' : '…or type, e.g. "How is my child doing?"'} />
       </main>
 
       {viewer && <SourceViewer {...viewer} openSource={openSource} onClose={() => setViewer(null)} />}
-      {modal === 'new' && <Onboarding onDone={onStudentSaved} onCancel={students.length ? () => setModal(null) : null} />}
-      {modal === 'edit' && <Onboarding existing={student} onDone={onStudentSaved} onCancel={() => setModal(null)} />}
+      {editing && role === 'student' && <StudentForm existing={user} onDone={(u) => { pick('student', u); setEditing(false) }} onCancel={() => setEditing(false)} />}
+      {editing && role !== 'student' && <AdultForm role={role} existing={user} onDone={(u) => { pick(role, u); setEditing(false) }} onCancel={() => setEditing(false)} />}
     </div>
   )
 }

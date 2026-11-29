@@ -185,8 +185,25 @@ def _provider(spec: str):
         raise LLMUnavailable(f"Cannot initialise {spec}: {e}") from e
 
 
+_OVERRIDE: dict[str, str] = {}          # role -> working spec, after the configured model was rejected
+LAST_ERROR: dict[str, str] = {}
+
+
 def spec_for(role: str) -> str:
-    return {"generator": config.GENERATOR, "verifier": config.VERIFIER, "bulk": config.BULK, "agent": config.AGENT}[role]
+    return _OVERRIDE.get(role) or {"generator": config.GENERATOR, "verifier": config.VERIFIER, "bulk": config.BULK, "agent": config.AGENT}[role]
+
+
+def _bad_model(e: Exception) -> bool:
+    """The provider rejected the model id itself (wrong / retired / not enabled for this key)."""
+    m = str(e).lower()
+    return any(k in m for k in ("not found", "404", "is not supported", "unknown model", "invalid model", "does not exist",
+                                "model_not_found", "not available", "permission denied", "unsupported model"))
+
+
+def _fallbacks(role: str, spec: str) -> list[str]:
+    name = spec.partition(":")[0]
+    cands = [config.BULK, config.GENERATOR, config.VERIFIER, config.AGENT]
+    return [c for c in dict.fromkeys(cands) if c and c != spec and c.partition(":")[0] == name]
 
 
 def available(role: str = "generator") -> bool:
@@ -257,7 +274,24 @@ def ask(
             return json.loads(key_path.read_text(encoding="utf-8"))
     if not available(role):
         raise LLMUnavailable(f"No API key for the {role} model ({spec}). Add it to .env.")
-    out = _provider(spec).json(system, user, schema, images, max_tokens)
+    try:
+        out = _provider(spec).json(system, user, schema, images, max_tokens)
+        LAST_ERROR.pop(role, None)
+    except Exception as e:
+        LAST_ERROR[role] = f"{spec}: {str(e)[:200]}"
+        if not _bad_model(e):
+            raise
+        # the configured model id was rejected: try the other configured models of the same provider, and remember
+        for alt in _fallbacks(role, spec):
+            try:
+                out = _provider(alt).json(system, user, schema, images, max_tokens)
+            except Exception:
+                continue
+            _OVERRIDE[role] = alt
+            LAST_ERROR[role] = f"{spec} was rejected; now using {alt}"
+            break
+        else:
+            raise
     if key_path:
         key_path.write_text(json.dumps(out), encoding="utf-8")
     return out

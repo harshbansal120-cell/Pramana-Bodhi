@@ -18,7 +18,7 @@ import time
 from .. import llm
 from ..db import DB
 from ..voice.verbalize import verbalize
-from . import tools, users
+from . import i18n, lang as LANG, tools, users
 
 log = logging.getLogger("pramana.agent")
 
@@ -93,14 +93,16 @@ def rules_parse(text: str) -> dict:
 SYSTEM = """You help someone sign in to a school learning app by voice. They speak English, Hindi or Hinglish; the \
 transcript may have recognition errors. From what they said (and what was understood before), extract: role \
 (student, teacher or parent; "mummy/papa/X ki maa" = parent; "main padhati hoon / sir / madam" = teacher), their own \
-name as they said it, the child's name if a parent mentioned one, and language ("en" for English, "hinglish" for \
-Hindi or mixed). Also say whether the latest utterance is a yes, a no, or neither. Use null for anything not said."""
+name as they said it, the child's name if a parent mentioned one, and the language they are speaking: "en" English, \
+"hinglish" Hindi or a mix in Roman script, "hi" Hindi in Devanagari, "mr" Marathi, "bn" Bengali, "ta" Tamil, "te" Telugu, \
+"kn" Kannada, "ml" Malayalam, "gu" Gujarati, "pa" Punjabi, "or" Odia (any dialect counts as its language). Also say \
+whether the latest utterance is a yes, a no, or neither, in any language. Use null for anything not said."""
 
 
 def llm_parse(text: str, known: dict) -> dict:
     out = llm.ask("agent", SYSTEM, json.dumps({"understood_so_far": known, "utterance": text}, ensure_ascii=False),
                   llm.obj(role=llm.nullable(llm.enum("student", "teacher", "parent")), name=llm.NSTR, child=llm.NSTR,
-                          language=llm.enum("en", "hinglish"), answer=llm.enum("yes", "no", "neither")), max_tokens=300)
+                          language=llm.enum(*LANG.ALL), answer=llm.enum("yes", "no", "neither")), max_tokens=300)
     out["name"] = _clean_name(out.get("name"))
     out["child"] = _clean_name(out.get("child"))
     return out
@@ -110,20 +112,37 @@ ROLE_HI = {"student": "student", "teacher": "teacher", "parent": "parent"}
 
 
 def _reply(say: str, lang: str, state: dict, done: dict | None = None) -> dict:
-    return {"say": say, "speak": verbalize(say, lang), "lang": lang, "state": state, "done": done}
+    speak = verbalize(say, lang)
+    out = {"say": say, "speak": speak, "lang": lang, "state": state, "done": done, "tts_lang": LANG.BCP.get(lang, "en-IN")}
+    if lang in ("hinglish", "hi"):                 # browser Hindi voices read Devanagari far better than Roman Hinglish
+        from ..voice import translit
+        out["speak_deva"] = translit.to_devanagari(speak)
+    return out
 
 
-def identify(db: DB, text: str, state: dict | None = None) -> dict:
-    """One spoken turn of signing in. `state` is whatever the previous call returned."""
+def identify(db: DB, text: str, state: dict | None = None, lang_hint: str | None = None) -> dict:
+    """One spoken turn of signing in, in any supported Indian language. `state` is whatever the previous call returned;
+    `lang_hint` (the screen's language) sets the language of the very first greeting."""
     users.ensure(db)
     st = dict(state or {})
     known = st.get("known") or {}
     text = (text or "").strip()
     answer = None
     p = rules_parse(text)
+    heard = LANG.detect(text)
+    # every language's own words for role, name and yes/no (Tamil, Telugu, Bengali, Marathi ...)
+    if not p.get("role"):
+        p["role"] = i18n.role_in(text)
+    if not p.get("name"):
+        p["name"] = i18n.name_in(text)
+    yn = i18n.yes_no(text)
+    if yn:
+        answer = yn
+    if heard:
+        p["language"] = heard
     # Rules first: they answer in microseconds and handle the common turns ("Student", "haan", "Main Asha hoon").
     # The model is asked only when the rules found nothing useful in a non-trivial utterance.
-    short_answer = bool(YES.search(text) or NO.search(text)) and len(text.split()) <= 4
+    short_answer = bool(YES.search(text) or NO.search(text) or yn) and len(text.split()) <= 4
     rules_found = bool(p.get("role") or p.get("name") or p.get("child")) or short_answer
     awaiting_name = bool(known.get("role")) and not known.get("name")
     if not rules_found and awaiting_name and text and 1 <= len(text.split()) <= 3 and not re.search(r"\d", text):
@@ -139,55 +158,50 @@ def identify(db: DB, text: str, state: dict | None = None) -> dict:
         log.info("agent identify llm ms=%d", (time.time() - t0) * 1000)
     if answer is None:
         answer = "yes" if YES.search(text) and len(text.split()) <= 4 else "no" if NO.search(text) and len(text.split()) <= 4 else "neither"
-    lang = known.get("language") or p.get("language") or "hinglish"
+    # the language follows the person: the latest clear utterance wins, then what we knew, then the screen's hint
+    lang = (heard if heard and len(text.split()) >= 2 else None) or known.get("language") or (p.get("language") if text else None) \
+        or (lang_hint if lang_hint in LANG.ALL else None) or "hinglish"
     hi = lang != "en"
+    T = lambda key, **kw: i18n.say(key, lang, **kw)                    # noqa: E731
+    R = lambda role: i18n.role_name(role, lang)                         # noqa: E731
 
     # waiting for a yes/no on what we read back
     if st.get("confirm") and answer in ("yes", "no"):
         c = st["confirm"]
         if answer == "no":
-            return _reply("Koi baat nahi. Phir se bataiye, aap kaun hain?" if hi else "No problem. Tell me again, who are you?",
-                          lang, {"known": {"language": lang}})
+            return _reply(T("no_problem"), lang, {"known": {"language": lang}})
         if c.get("user_id"):
             u = users.get(db, c["role"], c["user_id"])
-            return _reply(f"Swagat hai {u['name']}!" if hi else f"Welcome, {u['name']}!", lang, {}, {"role": c["role"], "user": u})
+            return _reply(T("welcome", name=u["name"]), lang, {}, {"role": c["role"], "user": u})
         u = _create(db, c)
-        return _reply(f"Ho gaya! Aapka profile ban gaya, {u['name']}." if hi else f"Done! Your profile is ready, {u['name']}.",
-                      lang, {}, {"role": c["role"], "user": u})
+        return _reply(T("created", name=u["name"]), lang, {}, {"role": c["role"], "user": u})
 
     for k in ("role", "name", "child"):
         if p.get(k):
             known[k] = p[k]
     known["language"] = lang
-    if not text and not known:
-        return _reply("Namaste! Bataiye, aap student hain, teacher hain ya parent? Aur aapka naam kya hai?" if hi
-                      else "Hello! Are you a student, a teacher or a parent? And what is your name?", lang, {"known": known})
+    if not text and not (known.get("role") or known.get("name")):
+        return _reply(T("hello"), lang, {"known": known})
     if not known.get("role"):
-        return _reply("Aap student hain, teacher hain ya parent?" if hi else "Are you a student, a teacher or a parent?",
-                      lang, {"known": known})
+        return _reply(T("ask_role"), lang, {"known": known})
     if not known.get("name"):
-        return _reply("Aapka naam kya hai?" if hi else "What is your name?", lang, {"known": known})
+        return _reply(T("ask_name"), lang, {"known": known})
     role, name = known["role"], known["name"]
     match = tools.find_student(db, name, [{"id": u["id"], "name": u["name"]} for u in users.list_users(db, role)])
     if match:
-        say = (f"Kya aap {match['name']} hain, {ROLE_HI[role]}? Haan ya na boliye." if hi
-               else f"Are you {match['name']}, {role}? Please say yes or no.")
+        say = T("confirm_existing", name=match["name"], role=R(role))
         return _reply(say, lang, {"known": known, "confirm": {"role": role, "user_id": match["id"]}})
     extra = ""
     child_id = None
     if role == "parent":
         if not known.get("child"):
-            return _reply(f"{name} ji, aapke bachche ka naam kya hai?" if hi else f"{name}, what is your child's name?",
-                          lang, {"known": known})
+            return _reply(T("ask_child", name=name), lang, {"known": known})
         kid = tools.find_student(db, known["child"])
         if not kid:
-            return _reply(f"{known['child']} naam ka koi student nahi mila. Bachche ka naam phir se boliye?" if hi
-                          else f"I couldn't find a student called {known['child']}. Could you say your child's name again?",
-                          lang, {"known": {**known, "child": None}})
+            return _reply(T("child_not_found", child=known["child"]), lang, {"known": {**known, "child": None}})
         child_id = kid["id"]
-        extra = f", {kid['name']} ke parent" if hi else f", parent of {kid['name']}"
-    say = (f"Naya profile banaun: {name}, {ROLE_HI[role]}{extra}? Haan ya na boliye." if hi
-           else f"Shall I make a new profile: {name}, {role}{extra}? Please say yes or no.")
+        extra = T("parent_of", child=kid["name"])
+    say = T("confirm_new", name=name, role=R(role), extra=extra)
     return _reply(say, lang, {"known": known, "confirm": {"role": role, "name": name, "language": lang,
                                                           "child_id": child_id}})
 

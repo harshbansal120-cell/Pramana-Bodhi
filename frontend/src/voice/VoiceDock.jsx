@@ -6,7 +6,7 @@ import React, { useState } from 'react'
 
 const STATE_LABEL = {
   idle: 'Tap once, then just talk', listening: 'Listening… just speak', hearing: 'Hearing you…', thinking: 'Thinking…',
-  speaking: 'Speaking: talk to interrupt',
+  speaking: 'Speaking: say “stop” or “ruko” to interrupt',
 }
 
 export default function VoiceDock({ agent, placeholder, compact }) {
@@ -35,8 +35,11 @@ export default function VoiceDock({ agent, placeholder, compact }) {
             <small className="muted">
               {agent.voice ? `${agent.voice.label} · ` : ''}
               {agent.provider === 'live' ? 'Gemini Live' : agent.gnani ? 'Gnani Prisma v3 · Timbre v3' : agent.status?.voice === 'live' ? 'Gemini Live (tap to start)' : 'Browser speech'}
-              {agent.status?.brain?.ready ? ' · understands any phrasing' : ' · basic understanding (no LLM key)'}
+              {agent.brainHealth
+                ? (agent.brainHealth.ai ? ` · understood by AI (${(agent.brainHealth.spec || '').split(':')[1] || 'model'})` : ' · basic rules only')
+                : agent.status?.brain?.ready ? ' · understands any phrasing' : ' · basic understanding (no LLM key)'}
               {agent.speed !== 1 ? ` · ${agent.speed < 1 ? 'slower' : 'faster'} voice` : ''}
+              {agent.brainHealth && !agent.brainHealth.ai && <span className="dock-warn" title={agent.brainHealth.reason}> ⚠ {agent.brainHealth.reason}</span>}
             </small>
           </div>
         )}

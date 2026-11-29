@@ -53,10 +53,34 @@ def _guard(fn, *a, **kw):
 
 @router.get("/status")
 def status():
-    return {"brain": {"spec": llm.spec_for("agent"), "ready": llm.available("agent")},
+    return {"brain": {"spec": llm.spec_for("agent"), "ready": llm.available("agent"), "last_error": llm.LAST_ERROR.get("agent")},
             "voice": live.provider(), "live": {"ready": live.provider() == "live", "model": config.GEMINI_LIVE_MODEL},
             "gnani": {"ready": gnani.available() and live.provider() == "gnani", "configured": gnani.available(), "streaming": gnani.available() and config.GNANI_STREAMING, "stt_model": config.GNANI_STT_MODEL, "tts_model": config.GNANI_TTS_MODEL,
                       "voice": config.GNANI_TTS_VOICE}}
+
+
+_HEALTH: dict = {}
+
+
+@router.get("/brain-health")
+def brain_health(refresh: bool = False):
+    """Is every spoken turn understood by the AI model, or by the basic keyword rules? (checked with one tiny call,
+    cached for five minutes). Shown in the voice dock so a wrong model id or a missing key is visible at once."""
+    import time as _t
+
+    if not refresh and _HEALTH and _t.time() - _HEALTH["at"] < 300:
+        return _HEALTH["result"]
+    t0 = _t.time()
+    if not llm.available("agent"):
+        res = {"ai": False, "spec": llm.spec_for("agent"), "reason": "no AI key configured: using basic rules"}
+    else:
+        try:
+            llm.ask("agent", "Reply with JSON only.", "Say ok.", llm.obj(ok=llm.BOOL), max_tokens=20)
+            res = {"ai": True, "spec": llm.spec_for("agent"), "ms": round((_t.time() - t0) * 1000), "note": llm.LAST_ERROR.get("agent")}
+        except Exception as e:
+            res = {"ai": False, "spec": llm.spec_for("agent"), "reason": f"AI model failed ({str(e)[:160]}): using basic rules"}
+    _HEALTH.update(at=_t.time(), result=res)
+    return res
 
 
 @router.get("/users")
@@ -131,12 +155,13 @@ def interrupted(body: InterruptedIn):
 class IdentifyIn(BaseModel):
     text: str = ""
     state: dict | None = None
+    lang: str | None = None                     # the screen's language, for the first greeting
 
 
 @router.post("/identify")
 def identify(body: IdentifyIn):
     """One spoken turn of signing in: "Main Sunita, teacher hoon" -> confirm -> signed in (or a new profile)."""
-    return onboard.identify(db, body.text, body.state)
+    return onboard.identify(db, body.text, body.state, body.lang)
 
 
 # --------------------------------------------------------------------------- teacher voice recording, driven by voice

@@ -32,6 +32,7 @@ from ..speech import assess as SA
 from ..voice import persona as VP
 from ..voice.verbalize import verbalize
 from ..school import insight as SI, voice as SV
+from . import intents as INT
 from . import lang as LANG
 from . import messages as MSG
 from . import tools, users
@@ -39,7 +40,7 @@ from . import tools, users
 CONCEPT_IDS = [c["id"] for c in curriculum.CONCEPTS]
 CONTEXT_IDS = [c for c in contexts.CONTEXTS if c != "neutral"]
 LANGS = ("en", "hinglish", "hi")
-LESSON_LANGS = LANGS + ("ta", "bn", "mr", "te")   # a lesson can switch to these; Guru translates with a term lock
+LESSON_LANGS = LANGS + ("ta", "bn", "mr", "te", "kn", "ml", "gu", "pa", "or")   # a lesson can switch to these (term-locked translation)
 
 _log = logging.getLogger("pramana.agent")
 COMMON_ACTIONS = ("slower", "faster", "navigate", "chitchat", "clarify", "ui_action")
@@ -294,6 +295,12 @@ def _role_rules(role: str, text: str, snapshot: dict) -> dict:
             return _empty_plan(action, reply_language=lang, **extra)
         if intent:
             return _empty_plan(intent, reply_language=lang)
+        # no fixed phrase matched: understand by meaning before falling back (a spoken number in a lesson is an answer)
+        if not (snapshot.get("lesson_active") and read(text).answer is not None):
+            m = INT.match("student", text)
+            if m and m[0] in ACTIONS["student"] and not (m[0] in ("explain", "teach_back", "repeat", "hint", "simpler", "why", "show_solution", "dont_know")
+                                                          and not snapshot.get("lesson_active")):
+                return _empty_plan(m[0], reply_language=lang)
         if not snapshot.get("lesson_active"):
             topic = curriculum.match_topic(text)
             return _empty_plan("start_topic", concept=topic, reply_language=lang)
@@ -309,12 +316,18 @@ def _role_rules(role: str, text: str, snapshot: dict) -> dict:
             return _empty_plan("load_demo", reply_language=lang)
         if re.search(r"what can you do|help me use|kya kar sakte", low):
             return _empty_plan("help", reply_language=lang)
+        m = INT.match("teacher", text)                # by meaning, before the default
+        if m and m[0] in ACTIONS["teacher"]:
+            return _empty_plan(m[0], reply_language=lang)
         return _empty_plan("class_question", reply_language=lang)
     # parent
     if re.search(r"\b(home|ghar|help (him|her|my)|kya karein|kaise madad|activity)\b|घर", low):
         return _empty_plan("home_activities", reply_language=lang)
     if re.search(r"report|dashboard|dikhao|show me", low):
         return _empty_plan("navigate", view="report", reply_language=lang)
+    m = INT.match("parent", text)                     # by meaning, before the default
+    if m and m[0] in ACTIONS["parent"]:
+        return _empty_plan(m[0], reply_language=lang)
     return _empty_plan("child_question", reply_language=lang)
 
 
@@ -1071,9 +1084,51 @@ def _parent(db: DB, parent_id: str, child_id: str | None, text: str, plan: dict,
 
 # ---- one turn
 
-def handle(db: DB, role: str, user_id: str, text: str, *, alternatives: list[str] | None = None,
-           detected_language: str | None = None, view: str | None = None, child_id: str | None = None,
-           features: dict | None = None, screen_actions: list[dict] | None = None, page: dict | None = None) -> dict:
+def handle(db: DB, role: str, user_id: str, text: str, **kw) -> dict:
+    """One spoken (or typed) turn from any user, answered in the language they used."""
+    out = _handle(db, role, user_id, text, **kw)
+    return localize(db, role, user_id, text, out)
+
+
+def localize(db: DB, role: str, user_id: str, text: str, out: dict) -> dict:
+    """The reply in the person's language and script, and speech text each voice pronounces well.
+
+    * They spoke Tamil, Telugu, Bengali, Marathi, Kannada, Malayalam, Gujarati, Punjabi or Odia (or set it as their
+      language): a reply written in English/Hinglish is translated (number-locked) when a model is available.
+    * They spoke Hindi in Devanagari: a Roman-Hindi reply is shown and spoken in Devanagari.
+    * Any Hindi reply gets `speak_deva`, a Devanagari reading for browser Hindi voices (which mangle Roman script).
+    """
+    from ..guru import lingua
+    from ..voice import translit
+
+    try:
+        user = users.get(db, role, user_id) or {}
+        heard = LANG.detect(text) if len((text or "").split()) >= 2 else None
+        target = heard or (user.get("language") if user.get("language") in LANG.ALL else None)
+        say = out.get("say") or ""
+        said_in = LANG.detect(say)
+        if target in LANG.OTHER and said_in != target and say:
+            tr = lingua.translate(say, target, "en")
+            if tr["translated"]:
+                out["say"], out["speak"], out["lang"] = tr["text"], tr["text"], target
+        elif target == "hi" and said_in == "hinglish" and say:
+            out["say"] = translit.to_devanagari(say)
+            out["speak"] = translit.to_devanagari(out.get("speak") or say)
+            out["lang"] = "hi"
+        final = LANG.detect(out.get("say") or "") or out.get("lang")
+        if final in LANG.ALL:
+            out["lang"] = final if final != "en" or out.get("lang") not in ("hinglish", "hi") else out.get("lang")
+        if out.get("lang") in ("hinglish", "hi") or LANG.detect(out.get("speak") or "") == "hinglish":
+            out["speak_deva"] = translit.to_devanagari(out.get("speak") or out.get("say") or "")
+        out["tts_lang"] = LANG.BCP.get(out.get("lang"), out.get("tts_lang") or "en-IN")
+    except Exception as e:                              # language polish must never lose a reply
+        _log.warning("localize failed: %s", e)
+    return out
+
+
+def _handle(db: DB, role: str, user_id: str, text: str, *, alternatives: list[str] | None = None,
+            detected_language: str | None = None, view: str | None = None, child_id: str | None = None,
+            features: dict | None = None, screen_actions: list[dict] | None = None, page: dict | None = None) -> dict:
     """One spoken (or typed) turn from any user."""
     if role not in ACTIONS:
         raise ValueError(f"unknown role {role}")
@@ -1183,7 +1238,7 @@ def _follow_language(db: DB, sid: str, text: str) -> None:
     if not s.get("concept"):
         return
     want_engine = lingua.engine_lang(code)
-    want_display = code if code in ("ta", "bn", "te") else None
+    want_display = code if code in LANG.OTHER else None
     if s.get("lang") != want_engine or s.get("display_lang") != want_display:
         s["lang"], s["display_lang"] = want_engine, want_display
         db.set_kv(S._key(sid), s)
@@ -1257,5 +1312,6 @@ def greet(db: DB, role: str, user_id: str) -> dict:
             say += (f" Teacher ka {len(new)} naya message aaya hai. Sunne ke liye boliye: message sunao." if hi
                     else f" You have {len(new)} new message{'s' if len(new) > 1 else ''} from the teacher. Say: read it.")
     lang = "hinglish" if hi else "en"
-    return {"role": role, "say": say, "speak": verbalize(say, lang), "lang": lang, "navigate": None, "data": None,
-            "understood": None, "speed": speed_of(db, role, user_id), **extra}
+    out = {"role": role, "say": say, "speak": verbalize(say, lang), "lang": lang, "navigate": None, "data": None,
+           "understood": None, "speed": speed_of(db, role, user_id), **extra}
+    return localize(db, role, user_id, "", out)           # greet in the person's own language

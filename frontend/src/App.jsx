@@ -130,8 +130,23 @@ function AdultForm({ role, existing, onDone, onCancel }) {
   )
 }
 
+// Languages the sign-in can start in (it then follows whatever language the person actually speaks)
+const SIGNIN_LANGS = [['hinglish', 'Hinglish'], ['hi', 'हिन्दी'], ['en', 'English'], ['mr', 'मराठी'], ['bn', 'বাংলা'], ['ta', 'தமிழ்'],
+  ['te', 'తెలుగు'], ['kn', 'ಕನ್ನಡ'], ['ml', 'മലയാളം'], ['gu', 'ગુજરાતી'], ['pa', 'ਪੰਜਾਬੀ'], ['or', 'ଓଡ଼ିଆ']]
+const SIGNIN_BCP = { en: 'en-IN', hinglish: 'hi-IN', hi: 'hi-IN', mr: 'mr-IN', bn: 'bn-IN', ta: 'ta-IN', te: 'te-IN', kn: 'kn-IN', ml: 'ml-IN', gu: 'gu-IN', pa: 'pa-IN', or: 'or-IN' }
+function defaultSigninLang() {
+  try { const saved = localStorage.getItem('pramana.signinLang'); if (saved) return saved } catch { /* storage */ }
+  const nav = (navigator.language || '').toLowerCase()
+  const code = nav.split('-')[0]
+  if (code === 'en') return nav.endsWith('-in') ? 'hinglish' : 'en'
+  return SIGNIN_BCP[code] ? code : 'hinglish'
+}
+
 // Sign in by speaking: "Main Sunita, teacher hoon". Asks only for what is missing and waits for a spoken yes.
+// Works in every Indian language Gnani / Gemini Live handle: the reply follows the language the person speaks.
 function VoiceSignIn({ onPick }) {
+  const [lang, setLangState] = useState(defaultSigninLang)
+  const setLang = (l) => { setLangState(l); try { localStorage.setItem('pramana.signinLang', l) } catch { /* storage */ } }
   const [status, setStatus] = useState(null)
   const [busy, setBusy] = useState(false)
   const [lines, setLines] = useState([])
@@ -143,7 +158,7 @@ function VoiceSignIn({ onPick }) {
     let state = null
     let sess = null
     let finished = false
-    const first = await api.post('/api/agent/identify', { text: '', state })
+    const first = await api.post('/api/agent/identify', { text: '', state, lang })
     state = first.state
     setLines((l) => [...l, { who: 'agent', text: first.say }])
     await new Promise((resolve, reject) => {
@@ -152,7 +167,7 @@ function VoiceSignIn({ onPick }) {
         onUtterance: async (text) => {
           if (finished || !text) return ''
           setLines((l) => [...l, { who: 'user', text }])
-          const res = await api.post('/api/agent/identify', { text, state })
+          const res = await api.post('/api/agent/identify', { text, state, lang })
           state = res.state
           setLines((l) => [...l, { who: 'agent', text: res.say }])
           if (res.done) {
@@ -175,7 +190,7 @@ function VoiceSignIn({ onPick }) {
     }
     let state = null
     try {
-      let res = await api.post('/api/agent/identify', { text: '', state })
+      let res = await api.post('/api/agent/identify', { text: '', state, lang })
       for (let turn = 0; turn < 8; turn++) {
         setLines((l) => [...l, { who: 'agent', text: res.say }])
         await speakOnce(res, gnani)
@@ -185,9 +200,10 @@ function VoiceSignIn({ onPick }) {
           return
         }
         state = res.state
-        const heard = await listenOnce(gnani, { lang: res.lang === 'en' ? 'en-IN' : 'hi-IN' })
+        // listen in the language of the conversation so far (it switches as soon as the person speaks another one)
+        const heard = await listenOnce(gnani, { lang: SIGNIN_BCP[res.lang] || SIGNIN_BCP[lang] || 'auto' })
         if (heard.text) setLines((l) => [...l, { who: 'user', text: heard.text }])
-        res = await api.post('/api/agent/identify', { text: heard.text || '', state })
+        res = await api.post('/api/agent/identify', { text: heard.text || '', state, lang: res.lang || lang })
       }
     } catch (e) { setErr(e.message) }
     setBusy(false)
@@ -197,7 +213,12 @@ function VoiceSignIn({ onPick }) {
       <button className={`orb big ${busy ? 'on' : ''}`} onClick={busy ? undefined : run} aria-label="Sign in by speaking">🎙</button>
       <div>
         <b>Tap once and say who you are</b>
-        <p className="muted small">For example: “Main Sunita, teacher hoon”, “I am Ravi, a student” or “Main Asha ki mummy hoon”.</p>
+        <p className="muted small">For example: “Main Sunita, teacher hoon”, “I am Ravi, a student”, “நான் ரவி, மாணவன்” or “Main Asha ki mummy hoon”. Speak in any Indian language.</p>
+        <div className="row wrap signin-langs" role="radiogroup" aria-label="Language">
+          {SIGNIN_LANGS.map(([code, label]) => (
+            <button key={code} className={`chip ${lang === code ? 'on' : ''}`} aria-pressed={lang === code} disabled={busy} onClick={() => setLang(code)}>{label}</button>
+          ))}
+        </div>
         {lines.slice(-4).map((l, i) => <p key={i} className={`small signin-${l.who}`}>{l.who === 'user' ? '🗣 ' : ''}{l.text}</p>)}
         {err && <p className="note bad small">{err}</p>}
       </div>
@@ -222,8 +243,9 @@ function DeviceSignIn({ onPick }) {
   }
   const listen = async () => {
     setBusy(true); setErr('')
-    await speakOnce({ say: 'Apna naam boliye. Say your name.', lang: 'hinglish' }, false)
-    const heard = await listenOnce(false, { lang: 'hi-IN' }).catch(() => ({ text: '' }))
+    const l = defaultSigninLang()
+    await speakOnce({ say: 'Apna naam boliye. Say your name.', speak_deva: 'अपना नाम बोलिए। Say your name.', lang: 'hinglish' }, false)
+    const heard = await listenOnce(false, { lang: SIGNIN_BCP[l] || 'hi-IN' }).catch(() => ({ text: '' }))
     setBusy(false)
     if (heard.text) choose({ text: heard.text })
   }
@@ -256,7 +278,7 @@ function Welcome({ onPick }) {
               <button key={r} className="role-card" onClick={() => setRole(r)}><span>{icon}</span><b>{label}</b><small>{hint}</small></button>
             ))}
           </div>
-          <p className="muted small">Everything works by voice, in English, Hindi or Hinglish. The screens are there when you want them.</p>
+          <p className="muted small">Everything works by voice, in English, Hindi, Hinglish and every major Indian language. The screens are there when you want them.</p>
         </>
       ) : (
         <>

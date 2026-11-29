@@ -389,3 +389,9 @@ button.link:hover { color: var(--bad); }
   .voice-dock { grid-template-columns: auto minmax(0, 1fr); }
   .dock-opts { grid-column: 1 / -1; justify-items: start; display: flex; flex-wrap: wrap; }
 }
+
+/* sign-in language chips and the voice-dock warning when speech is understood by basic rules only */
+.signin-langs { gap: 6px; margin: 8px 0; }
+.signin-langs .chip { border: 1px solid var(--line, #3a3f4b); background: transparent; color: inherit; cursor: pointer; font-size: 13px; padding: 4px 10px; }
+.signin-langs .chip.on { background: var(--accent, #6c8cff); border-color: var(--accent, #6c8cff); color: #fff; }
+.dock-warn { color: var(--bad, #e5675a); }

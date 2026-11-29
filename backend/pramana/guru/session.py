@@ -190,7 +190,8 @@ class Lesson:
 
     @property
     def display_lang(self) -> str:
-        return self.s.get("display_lang") or self.lang
+        own = self.student.get("language")
+        return self.s.get("display_lang") or (own if own in lingua.LANGS and own not in ("en", "hinglish", "hi") else None) or self.lang
 
     @property
     def problem(self) -> P.Problem | None:

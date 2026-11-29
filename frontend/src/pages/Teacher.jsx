@@ -6,12 +6,70 @@ import { api, masteryColor, pct } from '../api.js'
 // answered from the same tables. Voice is the primary way in: the voice dock can open any section here
 // ("show me the heat map", "open Aarav's profile", "make a practice set") through the `focus` prop.
 
+const CAT_LABEL = { likely_benefit: 'Likely to benefit', already_understands: 'Already understand', needs_individual: 'Need individual remediation', little_change: 'Little change expected' }
+
+// "What happens if I spend 20 minutes revising fractions with the whole class?" — estimates from stored learner models.
+function Simulator({ concepts, initial }) {
+  const [form, setForm] = useState({ concept: 'm-frac-add', minutes: 20, scope: 'class' })
+  const [res, setRes] = useState(null)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  useEffect(() => { if (initial) setRes(initial) }, [initial])
+  const run = async () => {
+    setBusy(true); setError('')
+    try { setRes(await api.post('/api/guru/teacher/simulate', { ...form, minutes: +form.minutes })) } catch (e) { setError(e.message) }
+    setBusy(false)
+  }
+  return (
+    <div className="card" id="t-simulator">
+      <h3>Intervention simulator <small className="muted">“what happens if I…?”</small></h3>
+      <div className="row wrap">
+        <span>Spend</span>
+        <input type="number" min={5} max={120} value={form.minutes} onChange={(e) => setForm({ ...form, minutes: e.target.value })} style={{ width: 70 }} />
+        <span>minutes revising</span>
+        <select value={form.concept} onChange={(e) => setForm({ ...form, concept: e.target.value })}>
+          {concepts.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+        </select>
+        <span>with</span>
+        <select value={form.scope} onChange={(e) => setForm({ ...form, scope: e.target.value })}>
+          <option value="class">the whole class</option><option value="support">the support group</option><option value="on-track">the on-track group</option>
+        </select>
+        <button onClick={run} disabled={busy}>{busy ? 'Simulating…' : 'Simulate'}</button>
+      </div>
+      {error && <p className="note bad">{error}</p>}
+      {res && (
+        <>
+          <p className="note warn"><b>Estimate, not a guarantee.</b> {res.disclaimer}</p>
+          <p>{res.summary}</p>
+          <div className="grid four">
+            {Object.entries(res.groups).map(([k, names]) => (
+              <div key={k} className={`stat sim-${k}`}><b>{names.length}</b><small>{CAT_LABEL[k]}</small></div>
+            ))}
+          </div>
+          {res.remaining_gaps.length > 0 && <p><b>Prerequisite gaps that would remain:</b> {res.remaining_gaps.map((g) => `${g.name.toLowerCase()} (${g.students.length})`).join('; ')}</p>}
+          {res.alternative && <p className="note info">Alternative: {res.alternative.note}</p>}
+          <table className="table">
+            <thead><tr><th>Student</th><th>Now</th><th>After (likely range)</th><th>Group</th><th>Why</th></tr></thead>
+            <tbody>{res.rows.map((r) => (
+              <tr key={r.id}><td>{r.name}</td><td>{pct(r.before)}</td>
+                <td><div className="sim-range"><i style={{ left: pct(r.low), width: `calc(${pct(r.high)} - ${pct(r.low)})` }} /><b style={{ left: pct(r.after) }} /></div>
+                  <small>{pct(r.after)} ({pct(r.low)}–{pct(r.high)})</small></td>
+                <td><small>{CAT_LABEL[r.category]}</small></td><td><small className="muted">{r.reason}</small></td></tr>
+            ))}</tbody>
+          </table>
+        </>
+      )}
+    </div>
+  )
+}
+
 const QUESTIONS = [
   'Which concepts are most students struggling with in Chapter 4?',
   'What misconceptions do you see?',
   'Which students need help with multiplying fractions?',
   'Is there a prerequisite gap?',
   'How is the class progressing?',
+  'What happens if I spend the next 20 minutes revising fractions with the entire class?',
 ]
 
 function Bars({ rows }) {
@@ -61,12 +119,30 @@ function Heatmap({ roster, concepts, onPick }) {
 
 function StudentDetail({ id, onClose }) {
   const [d, setD] = useState(null)
-  useEffect(() => { api.get(`/api/guru/teacher/students/${id}`).then(setD) }, [id])
+  const [ins, setIns] = useState(null)
+  const [why, setWhy] = useState(null)
+  useEffect(() => {
+    api.get(`/api/guru/teacher/students/${id}`).then(setD)
+    api.get(`/api/guru/teacher/students/${id}/insight`).then(setIns).catch(() => {})
+  }, [id])
   if (!d) return null
   return (
     <div className="modal-backdrop" onClick={onClose}>
       <div className="modal wide" onClick={(e) => e.stopPropagation()}>
         <div className="row"><h2 className="grow">{d.student.name}</h2><button className="ghost small" onClick={onClose}>Close</button></div>
+        {ins && (
+          <>
+            <h4>Learning DNA</h4>
+            {ins.dna.insights.length === 0 && <p className="muted">Not enough evidence yet.</p>}
+            {ins.dna.insights.map((x, i) => <p key={i} className="small">• {x}</p>)}
+            <h4>Why is this student struggling?</h4>
+            <div className="row wrap">{ins.twin.nodes.filter((n) => n.attempts > 0 && n.state !== 'understood').map((n) => (
+              <button key={n.id} className="ghost small" onClick={() => api.get(`/api/guru/students/${id}/twin/why/${n.id}`).then(setWhy)}>{n.name}</button>
+            ))}</div>
+            {why && <p className="note info">{why.summary} <small className="muted">{why.note}</small></p>}
+            {ins.twin.predictions.slice(0, 2).map((p) => <p key={p.concept_id} className="small muted">Predicted difficulty: {p.name}, because {p.reason}.</p>)}
+          </>
+        )}
         <h4>Misconception profile</h4>
         {d.profile.length === 0 && <p className="muted">Nothing beyond the starting assumption.</p>}
         {d.profile.map((p) => (
@@ -98,6 +174,7 @@ export default function Teacher({ agent, focus }) {
   const [sources, setSources] = useState([])
   const [upload, setUpload] = useState({ title: '', concepts: [] })
   const [error, setError] = useState('')
+  const [sim, setSim] = useState(null)
 
   const refresh = useCallback(() => {
     api.get('/api/guru/teacher/overview').then(setOv).catch((e) => setError(e.message))
@@ -118,6 +195,7 @@ export default function Teacher({ agent, focus }) {
     if (focus.view === 'heatmap') go('t-heatmap')
     if (focus.view === 'misconceptions') go('t-misconceptions')
     if (focus.data?.practice) { setPractice(focus.data.practice); setOral(null); go('t-practice') }
+    if (focus.data?.simulation) { setSim(focus.data.simulation); go('t-simulator') }
     if (focus.data?.oral) { setOral(focus.data.oral); setPractice(null); go('t-practice') }
     if (focus.data?.demo_job) {
       const poll = async () => {
@@ -239,6 +317,8 @@ export default function Teacher({ agent, focus }) {
           )}
         </>
       ) : <div className="card"><p className="muted">No student has had a Guru lesson yet. Start one on the Guru page, or load the demo class.</p></div>}
+
+      {ov && ov.students > 0 && <Simulator concepts={concepts} initial={sim} />}
 
       <div className="grid two">
         <div className="card" id="t-practice">

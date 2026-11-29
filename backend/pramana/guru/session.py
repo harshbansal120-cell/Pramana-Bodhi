@@ -25,7 +25,7 @@ from fractions import Fraction as F
 from .. import llm
 from ..db import DB
 from ..service import load_model, save_updates, today
-from . import contexts, curriculum, memory, misconceptions as M, problems as P
+from . import attempts, contexts, curriculum, interventions, lingua, memory, misconceptions as M, problems as P, radar, transfer
 from .diagnosis import Diagnoser, Evidence, classify, next_move
 from .grounding import lanes, passage
 from .spoken import fmt, read
@@ -69,6 +69,13 @@ T = {  # phrasebook: key -> (English, Hinglish)
     "clarify": ("Sorry, I didn't quite get that. Could you say it again?", "Maaf karna, theek se samajh nahi aaya. Ek baar phir bolo?"),
     "progress": ("You have practised {n} topics. Your strongest is {best} at {bp}%, and {weak} needs the most work at {wp}%.",
                  "Aapne {n} topics practice kiye hain. Sabse pakka {best} hai, {bp}%, aur {weak} par sabse zyada mehnat chahiye, {wp}%."),
+    "revisit_days": ("You learned {prev} {ago}. Before we start {concept}, let's check whether you still remember it.",
+                     "Aapne {prev} {ago} seekha tha. {concept} shuru karne se pehle, dekhte hain ki abhi bhi yaad hai ya nahi."),
+    "transfer": ("You've got the hang of {concept}. One more, in a completely different setting: ",
+                 "{concept} aapko aa gaya. Ek aur, bilkul alag jagah par: "),
+    "transfer_ok": ("It works in a new setting too, so this is real understanding. ", "Nayi jagah par bhi chal gaya, yeh asli samajh hai. "),
+    "retry_mistake": ("{invite} ", "{invite} "),
+    "lang_switched": ("Switching language. We are still on {concept}: ", "Bhasha badal rahe hain. Hum abhi bhi {concept} par hain: "),
     "progress_none": ("We haven't practised anything yet. Tell me what you'd like to learn.",
                       "Abhi tak humne kuch practice nahi kiya. Batao kya seekhna hai?"),
 }
@@ -177,6 +184,10 @@ class Lesson:
         return self.s.get("lang") or (self.student.get("language") if self.student.get("language") in ("en", "hi", "hinglish") else "en")
 
     @property
+    def display_lang(self) -> str:
+        return self.s.get("display_lang") or self.lang
+
+    @property
     def problem(self) -> P.Problem | None:
         return P.Problem.from_dict(self.s["problem"]) if self.s.get("problem") else None
 
@@ -215,6 +226,14 @@ class Lesson:
     def _reply(self, say: str, lane_list: list[dict] | None = None, ev: Evidence | None = None, move: dict | None = None,
                extra: dict | None = None) -> dict:
         say = polish(say, self.lang)
+        source_say = say
+        shown = self.display_lang
+        tr = None
+        if shown not in ("en", "hinglish"):
+            tr = lingua.translate(say, shown, self.s.get("terms", "en"))
+            say = tr["text"]
+            if tr["translated"] and lane_list:
+                lane_list = [dict(lane, text=lingua.translate(lane["text"], shown, self.s.get("terms", "en"))["text"]) for lane in lane_list]
         self.s["turns"] = self.s.get("turns", 0) + 1
         self.s["last_say"] = say
         self.db.set_kv(_key(self.sid), self.s)
@@ -234,7 +253,11 @@ class Lesson:
             "lang": self.lang, "context": self.s.get("context", "neutral"),
             "problem": {"text": pr.text, "difficulty": pr.difficulty, "context": pr.context, "probe_for": pr.probe_for} if pr else None,
             "evidence": ev.to_dict() if ev else None, "move": move, "hypotheses": active,
-            "mastery_updates": self.updates, "mastery": self._mastery(), **(extra or {}),
+            "mastery_updates": self.updates, "mastery": self._mastery(),
+            "display_lang": shown, "tts_lang": lingua.TTS.get(shown if (tr is None or tr["translated"]) else self.lang, "en-IN"),
+            "say_source": source_say if source_say != say else None, "translation": tr,
+            "glossary": lingua.glossary_for(source_say, shown if shown != "en" else "hinglish"),
+            "lang_trail": self.s.get("lang_trail", [])[-6:], "trial_result": self.s.pop("trial_result", None), **(extra or {}),
         }
 
     # ---- entry points
@@ -258,8 +281,11 @@ class Lesson:
             self.s["concept"] = rv["concept"]
             self.s["phase"] = "revisit"
             pr = self._new_problem(rv["concept"], 1, probe_for=rv.get("misconception"))
-            say = (_t("hello", self.lang, name=self.student["name"], concept=_name(concept)) + " "
-                   + _t("revisit", self.lang, concept=_name(concept), prev=_name(rv["concept"])) + " " + _t("try", self.lang) + pr.text)
+            since = rv.get("days_since")
+            line = (_t("revisit_days", self.lang, concept=_name(concept), prev=_name(rv["concept"]), ago=radar.ago(since, self.lang))
+                    if since is not None and since >= 1 and not rv.get("misconception") else
+                    _t("revisit", self.lang, concept=_name(concept), prev=_name(rv["concept"])))
+            say = _t("hello", self.lang, name=self.student["name"], concept=_name(concept)) + " " + line + " " + _t("try", self.lang) + pr.text
             return self._reply(say, lanes(None, None, say, self.lang), extra={"revisit": rv})
         return self._intro(greet=True)
 
@@ -348,6 +374,8 @@ class Lesson:
                 ctx = next(c for c in ("cricket", "market", "kitchen", "farm") if c != self.s.get("context"))
             return self._handle_intent("context", ctx, text)
         if action == "set_language":
+            if args.get("language") in lingua.LANGS and args["language"] not in ("en", "hinglish"):
+                return self.set_language(args["language"], args.get("terms"))
             return self._handle_intent("lang_en" if self.lang == "en" else "lang_hi", None, text)
         if action == "show_solution" and pr:
             return self._show_and_move_on(Evidence("dont_know"), {"action": "show_solution", "why": "the student asked for the solution"})
@@ -358,6 +386,39 @@ class Lesson:
         if action == "doubt":
             return self._aside(args.get("say") or "", kind="doubt")
         return self._aside(args.get("say") or "", kind=action, navigate=args.get("view"))
+
+    def set_language(self, display: str, terms: str | None = None) -> dict:
+        """Switch language mid-lesson. Concept, open problem, key and diagnosis stay exactly as they were."""
+        if display not in lingua.LANGS:
+            raise KeyError(display)
+        self.s["display_lang"] = display
+        self.s["lang"] = lingua.engine_lang(display)
+        if terms in ("en", "native"):
+            self.s["terms"] = terms
+        pr = self.problem
+        trail = self.s.setdefault("lang_trail", [])
+        trail.append({"lang": display, "turn": self.s.get("turns", 0), "concept": self.s.get("concept"),
+                      "problem_kept": bool(pr), "terms": self.s.get("terms", "en")})
+        self.s["lang_trail"] = trail[-12:]
+        if pr and self.s.get("concept"):
+            kept = pr.answer
+            self.s["problem"] = P.retell(pr, pr.context, self.lang).to_dict()
+            say = _t("lang_switched", self.lang, concept=_name(self.s["concept"])) + self.problem.text
+            return self._reply(say, move={"action": "set_language"},
+                               extra={"preserved": {"concept": self.s["concept"], "answer_unchanged": self.problem.answer == kept,
+                                                    "phase": self.s.get("phase")}})
+        if self.s.get("concept"):
+            return self._intro()
+        return self._reply(_t("progress_none", self.lang), move={"action": "set_language"})
+
+    def retry_misconception(self, mid: str, invite: str) -> dict:
+        """'Three weeks ago you believed ... Let's see how you solve it now': a discriminating item for that rule."""
+        m = M.BY_ID[mid]
+        self.s.update(concept=m.concept, streak=0, return_to=None, pending=None, phase="probe")
+        self.s["context"] = self.s.get("context") or "neutral"
+        pr = self._new_problem(m.concept, 2, probe_for=mid)
+        say = _t("retry_mistake", self.lang, invite=invite) + _t("try", self.lang) + pr.text
+        return self._reply(say, move={"action": "retry_mistake", "misconception": mid})
 
     def _open_question(self) -> str:
         pr = self.problem
@@ -448,6 +509,24 @@ class Lesson:
         say = " ".join(x for x in (_t("simpler", self.lang), analogy, q) if x)
         return self._reply(say, lanes(None, analogy or None, q, self.lang))
 
+    # ---- counterfactual teaching: one explanation style per trial
+    def _explain(self, pr: P.Problem, mid: str | None = None) -> tuple[str, dict | None, str]:
+        style = interventions.choose(self.db, self.sid, self.rng)
+        text, vis = interventions.render(style, pr, self.lang, mid)
+        return text, vis, style
+
+    def _trial(self, style: str, trigger: P.Problem, nxt: P.Problem, mid: str | None = None) -> dict:
+        expected = self.model.predict(nxt.concept, "numeric", nxt.difficulty, self.t)
+        interventions.open_trial(self.db, self.sid, nxt.concept, style, trigger, expected, mid)
+        return {"intervention": {"style": style, "label": interventions.STYLES[style]["label"], "expected": round(expected, 3)}}
+
+    def _explain_lanes(self, book, text: str, q: str, style: str) -> list[dict]:
+        out = lanes(book, text, q, self.lang)
+        for lane in out:
+            if lane.get("lane") == "illustrative":
+                lane["label"] = (lane.get("label") or "Guru explains") + " · " + interventions.STYLES[style]["label"]
+        return out
+
     # ---- attempts
     def _on_attempt(self, text: str, conf: float | None, alts: list[str] | None, forced: bool = False) -> dict:
         pr = self.problem
@@ -459,6 +538,12 @@ class Lesson:
         lang = self.lang
         if move["action"] not in ("confirm_number", "ask_repeat"):
             self._observe(concept, ev, pr.difficulty)
+            src = "transfer" if self.s.get("transfer_fp") == pr.params else "lesson"
+            attempts.record(self.db, self.sid, pr, ev, src, text, lang)
+            if ev.kind in attempts.ANSWER_KINDS:
+                res = interventions.close_trial(self.db, self.sid, pr, ev.kind == "correct")
+                if res:
+                    self.s["trial_result"] = res
         self.s["attempt"] = self.s.get("attempt", 0) + 1
         heard = fmt(F(ev.heard)) if ev.heard else "?"
 
@@ -492,11 +577,13 @@ class Lesson:
 
     def _show_and_move_on(self, ev: Evidence, move: dict, easier: bool = False) -> dict:
         pr = self.problem
-        sol = P.solution(pr, self.lang)
+        sol, vis, style = self._explain(pr)
         nxt = self._new_problem(self.s["concept"], 1 if easier else max(1, pr.difficulty - 1))
         self.s["phase"] = "answer"
         q = _t("another", self.lang) + " " + nxt.text
-        return self._reply(_t("solution", self.lang, sol=sol) + " " + q, lanes(None, sol, q, self.lang), ev=ev, move=move)
+        extra = {**self._trial(style, pr, nxt), "visual": vis}
+        return self._reply(_t("solution", self.lang, sol=sol) + " " + q, self._explain_lanes(None, sol, q, style), ev=ev, move=move,
+                           extra=extra)
 
     def _on_correct(self, ev: Evidence, move: dict, phase: str) -> dict:
         lang = self.lang
@@ -542,7 +629,22 @@ class Lesson:
         concept = self.s["concept"]
         p = self.model.p_now(concept, self.t)
         open_misc = [h for h in self.diag.h.values() if h.concept == concept and h.status in ("confirmed", "suspected")]
+        if p >= 0.85 and self.s.get("streak", 0) >= 2 and not open_misc and not self.s.get("transfer_done", {}).get(concept):
+            # Before calling it mastered: does it work somewhere the student has never met it?
+            self.s.setdefault("transfer_done", {})[concept] = True
+            ctxs = transfer.candidate_contexts(P.KIND[concept], transfer.familiar_contexts(self.db, self.sid, concept))
+            if ctxs:
+                pr = transfer.make(concept, ctxs[0], 2, lang, self.rng, self.s.get("asked"))
+                self._set_problem(pr)
+                self.s["transfer_fp"] = pr.params
+                self.s["phase"] = "answer"
+                q = _t("transfer", lang, concept=_name(concept)) + pr.text
+                return self._reply(prefix + q, lanes(None, None, prefix + q, lang), ev=ev,
+                                   move={"action": "transfer", "why": "test the concept in an unfamiliar setting"})
         if p >= 0.85 and self.s.get("streak", 0) >= 2 and not open_misc:
+            if self.s.get("transfer_fp") and self.problem and self.problem.params == self.s["transfer_fp"]:
+                prefix += _t("transfer_ok", lang)
+                self.s["transfer_fp"] = None
             nxt_concepts = [c for c in self.graph.children[concept] if self.model.readiness(c, self.t) > 0.5] or \
                            [c for c in self.graph.ids if self.model.p_now(c, self.t) < 0.85 and c != concept]
             if nxt_concepts:
@@ -601,12 +703,14 @@ class Lesson:
         self.updates += _named(save_updates(self.db, self.sid, self.model, ups, "guru_conflict", 1.0 if ok else 0.0, mid))
         head = (_t("correct", lang) if ok else _t("conflict_wrong", lang)) + pend.get("after", "") + " "
         if pend.get("then") == "recheck":
-            remedy = M.remedy(m, self.problem.params, lang)
+            trigger = self.problem
+            remedy, vis, style = self._explain(trigger, mid)
             nxt = self._new_problem(concept, 1, probe_for=mid)
             self.s["phase"], self.s["pending"], self.s["rechecks"] = "recheck", None, 0
             q = _t("another", lang) + " " + nxt.text
-            return self._reply(head + remedy + " " + q, lanes(passage(self.db, concept), remedy, q, lang),
-                               move={"action": "remediate", "misconception": mid})
+            return self._reply(head + remedy + " " + q, self._explain_lanes(passage(self.db, concept), remedy, q, style),
+                               move={"action": "remediate", "misconception": mid},
+                               extra={**self._trial(style, trigger, nxt, mid), "visual": vis})
         nxt = self._new_problem(concept, 2, probe_for=mid)
         self.s["phase"], self.s["pending"] = "probe", None
         q = _t("another", lang) + " " + nxt.text
@@ -635,12 +739,16 @@ class Lesson:
             q = conflict["hi" if lang in ("hi", "hinglish") else "en"]
             say = _t("interesting", lang) + _reflect(self.s.get("last_attempt_text", ""), ev, lang) + q
             return self._reply(say, lanes(None, None, say, lang), ev=ev, move=move)
-        remedy = M.remedy(m, pr.params, lang)
+        remedy, vis, style = self._explain(pr, mid)
         nxt = self._new_problem(concept, 1, probe_for=mid)
         self.s["phase"], self.s["rechecks"] = "recheck", 0
         q = _t("another", lang) + " " + nxt.text
         say = still + remedy + " " + q
-        return self._reply(say, lanes(passage(self.db, concept), remedy, q, lang), ev=ev, move=move)
+        extra = {**self._trial(style, pr, nxt, mid), "visual": vis}
+        if rounds[mid] >= 2:                     # words were not enough twice: offer a hands-on experiment
+            from . import experiments
+            extra["experiment"] = experiments.create(self.db, self.sid, concept=concept, lang=lang)
+        return self._reply(say, self._explain_lanes(passage(self.db, concept), remedy, q, style), ev=ev, move=move, extra=extra)
 
     def _on_confirm(self, text: str) -> dict:
         pend = self.s.get("pending") or {}
@@ -752,3 +860,17 @@ def state(db: DB, student_id: str) -> dict:
             "problem": {"text": pr.text, "difficulty": pr.difficulty} if pr else None,
             "mastery": lesson._mastery(), "profile": memory.profile(db, student_id),
             "turns": db.q("SELECT role, text, ts, phase, meta FROM guru_turns WHERE student_id=? ORDER BY id DESC LIMIT 30", (student_id,))[::-1]}
+
+
+def set_language(db: DB, student_id: str, display: str, terms: str | None = None) -> dict:
+    return Lesson(db, student_id).set_language(display, terms)
+
+
+def retry_misconception(db: DB, student_id: str, misconception_id: str) -> dict:
+    from .mistakes import history
+
+    lesson = Lesson(db, student_id)
+    item = next((h for h in history(db, student_id, lesson.lang) if h["misconception_id"] == misconception_id), None)
+    if not item:
+        raise KeyError(misconception_id)
+    return lesson.retry_misconception(misconception_id, item["invite"])

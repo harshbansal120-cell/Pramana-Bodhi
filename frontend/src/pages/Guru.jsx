@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { api, masteryColor, pct } from '../api.js'
+import Visual from '../Visuals.jsx'
 
 // Pramana Guru: the student's voice-first Socratic lesson, and the student's home screen.
 // Speech in and out is handled by the shared voice agent (Gnani Prisma/Timbre, or browser speech); every
@@ -22,7 +23,7 @@ const MOVE_LABEL = {
   advance: 'Correct: moving on', probe: 'Testing a hypothesis', remediate: 'Teaching the fix',
   recheck_arithmetic: 'Looks like a slip', confirm_number: 'Checking what was heard', ask_reasoning: 'Asking for reasoning',
   scaffold: 'Giving a hint', ask_repeat: 'Audio unclear', show_solution: 'Showing the solution', revisit: 'Revisiting a prerequisite',
-  doubt: 'Answering a doubt', chitchat: 'Talking', clarify: 'Asking what you meant', progress: 'Your progress', navigate: 'Opening a screen',
+  doubt: 'Answering a doubt', transfer: 'Testing transfer to a new setting', set_language: 'Switching language', retry_mistake: 'Re-testing an old mistake', chitchat: 'Talking', clarify: 'Asking what you meant', progress: 'Your progress', navigate: 'Opening a screen',
 }
 const EVIDENCE_LABEL = {
   correct: 'Correct answer', misconception: 'Matches a buggy rule', slip: 'Arithmetic slip', speech: 'Possible mishearing',
@@ -73,7 +74,7 @@ function Thinking({ last }) {
   )
 }
 
-export default function Guru({ student, openSource, agent }) {
+export default function Guru({ student, openSource, agent, openLab }) {
   const [initial, setInitial] = useState(null)
   const endRef = useRef()
   const loadedFor = useRef(null)
@@ -123,6 +124,12 @@ export default function Guru({ student, openSource, agent }) {
             : (
               <div key={i} className="bubble assistant g-bubble">
                 {(t.res?.lanes || [{ lane: 'question', text: t.text, label: '' }]).map((l, j) => <Lane key={j} l={l} openSource={openSource} />)}
+                {t.res?.visual && <Visual v={t.res.visual} />}
+                {t.res?.trial_result && <span className={`chip ${t.res.trial_result.outcome ? 'up' : 'down'}`}>
+                  {t.res.trial_result.label} {t.res.trial_result.outcome ? 'helped' : "didn't stick"} on a new question</span>}
+                {t.res?.experiment && openLab && <button className="small" onClick={() => openLab({ experiment: t.res.experiment })}>🧪 Try it hands-on: {t.res.experiment.label}</button>}
+                {t.res?.glossary?.length > 0 && t.res.display_lang && t.res.display_lang !== 'en' && (
+                  <div className="g-gloss">{t.res.glossary.map((g) => <span key={g.en}><b>{g.en}</b> = {g.native}</span>)}</div>)}
                 {t.res?.mastery_updates?.filter((u) => u.direct).map((u) => (
                   <span key={u.concept_id} className={`chip ${u.after >= u.before ? 'up' : 'down'}`}>
                     {u.name} {Math.round(u.before * 100)} → {Math.round(u.after * 100)}</span>

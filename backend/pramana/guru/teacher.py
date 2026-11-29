@@ -167,6 +167,12 @@ def _find_concept(q: str) -> str | None:
 
 def ask(db: DB, question: str) -> dict:
     """Answer a teacher's question about the class from stored evidence. Returns {answer, data, intent}."""
+    from .simulator import parse_question, simulate
+
+    sim_q = parse_question(question)
+    if sim_q:
+        res = simulate(db, sim_q["concept"], sim_q["minutes"])
+        return {"intent": "simulate", "answer": res["summary"] + " These are estimates, not guaranteed outcomes.", "data": {"simulation": res}}
     ov = overview(db)
     low = question.lower()
     intent = next((name for name, words in INTENTS if any(w in low for w in words)), "struggling")

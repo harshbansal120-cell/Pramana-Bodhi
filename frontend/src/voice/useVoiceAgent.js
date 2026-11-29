@@ -15,12 +15,13 @@ import { createRecorder } from './recorder.js'
 // Hands-free: after replying it listens again; speaking over it interrupts (barge-in).
 
 const BROWSER_LANG = { en: 'en-IN', hinglish: 'hi-IN', hi: 'hi-IN' }
+const TTS_LANG = { en: 'en-IN', hinglish: 'hi-IN', hi: 'hi-IN', ta: 'ta-IN', bn: 'bn-IN', mr: 'mr-IN', te: 'te-IN' }
 
 function browserSpeak(text, lang, speed, onEnd) {
   if (!('speechSynthesis' in window)) { onEnd && onEnd(); return }
   window.speechSynthesis.cancel()
   const u = new SpeechSynthesisUtterance(text)
-  u.lang = lang === 'en' ? 'en-IN' : 'hi-IN'
+  u.lang = /^[a-z]{2}-IN$/.test(lang || '') ? lang : (TTS_LANG[lang] || 'hi-IN')
   u.rate = 0.97 * (speed || 1)
   u.onend = () => onEnd && onEnd()
   u.onerror = () => onEnd && onEnd()
@@ -128,7 +129,7 @@ export function useVoiceAgent({ role, user, view, childId, onNavigate, onData, i
       }
     }
     if (captureRef.current) recRef.current?.pause()     // never record our own voice reading the line
-    browserSpeak(res.speak || res.say, res.lang, sp, () => { if (captureRef.current) recRef.current?.resume(); afterSpeech() })
+    browserSpeak(res.speak || res.say, res.tts_lang || res.lang, sp, () => { if (captureRef.current) recRef.current?.resume(); afterSpeech() })
     if (liveRef.current && !gnaniRef.current && !captureRef.current) setTimeout(() => startBrowserListening(), 350)   // barge-in
   }, [])  // eslint-disable-line react-hooks/exhaustive-deps
   const speakRef = useRef(null)

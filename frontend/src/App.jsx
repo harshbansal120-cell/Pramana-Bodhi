@@ -7,6 +7,7 @@ import Practice from './pages/Practice.jsx'
 import Dashboard from './pages/Dashboard.jsx'
 import Evaluation from './pages/Evaluation.jsx'
 import Guru from './pages/Guru.jsx'
+import Lab from './pages/Lab.jsx'
 import Teacher from './pages/Teacher.jsx'
 import Parent from './pages/Parent.jsx'
 import VoiceHome from './pages/VoiceHome.jsx'
@@ -19,7 +20,7 @@ import { listenOnce, speakOnce } from './voice/once.js'
 // Three kinds of user. For each, the first page is a voice conversation; the dashboards are secondary
 // screens that the voice can open. The voice dock is on every page.
 const NAV = {
-  student: [['guru', 'Guru', 'Talk to your teacher'], ['dashboard', 'My progress', 'Mastery and study plan'],
+  student: [['guru', 'Guru', 'Talk to your teacher'], ['lab', 'Mind Lab', 'How you think and remember'], ['dashboard', 'My progress', 'Mastery and study plan'],
     ['speaking', 'Speaking', 'Pronunciation and expression'], ['practice', 'Practice', 'Quizzes and mock exams'],
     ['tutor', 'Doubts', 'Source-grounded chat']],
   teacher: [['home', 'Assistant', 'Ask about your class'], ['voices', 'My voice', 'Your voice and phrases for Guru'],
@@ -34,12 +35,12 @@ const ROLE_INFO = {
 }
 // agent `navigate.view` -> page
 const VIEW_PAGE = {
-  student: { lesson: 'guru', mastery: 'dashboard', practice: 'practice', tutor: 'tutor', speaking: 'speaking' },
+  student: { lesson: 'guru', lab: 'lab', mastery: 'dashboard', practice: 'practice', tutor: 'tutor', speaking: 'speaking' },
   teacher: { home: 'home', voices: 'voices', studio: 'teacher', heatmap: 'teacher', misconceptions: 'teacher', practice: 'teacher', student: 'teacher',
     library: 'library', evaluation: 'evaluation' },
   parent: { home: 'home', report: 'report' },
 }
-const PAGE_VIEW = { guru: 'lesson', dashboard: 'mastery', practice: 'practice', tutor: 'tutor', home: 'home', teacher: 'studio',
+const PAGE_VIEW = { guru: 'lesson', lab: 'lab', dashboard: 'mastery', practice: 'practice', tutor: 'tutor', home: 'home', teacher: 'studio',
   library: 'library', evaluation: 'evaluation', report: 'report', speaking: 'speaking', voices: 'voices' }
 
 function StudentForm({ onDone, onCancel, existing }) {
@@ -207,6 +208,7 @@ export default function App() {
   const [focus, setFocus] = useState(null)            // voice-driven focus for secondary screens
   const [childId, setChildId] = useState(null)
   const [refreshKey, setRefreshKey] = useState(0)
+  const [labFocus, setLabFocus] = useState(null)       // e.g. an experiment Guru offered during the lesson
   const role = session?.role
   const user = session?.user
 
@@ -259,7 +261,8 @@ export default function App() {
   const openSource = (unit, quote) => setViewer({ unit, quote })
   const startPractice = (intent) => { setPracticeIntent(intent); setPage('practice') }
   const student = role === 'student' ? user : null
-  const ctx = { student, status, openSource, startPractice, refreshStatus, setPage }
+  const openLab = (focus) => { setLabFocus(focus); setPage('lab') }
+  const ctx = { student, status, openSource, startPractice, refreshStatus, setPage, openLab }
 
   return (
     <div className={`shell ${viewer ? 'with-viewer' : ''}`}>
@@ -287,6 +290,7 @@ export default function App() {
       <main className="main">
         <div className="main-scroll">
           {page === 'guru' && <Guru {...ctx} agent={agent} />}
+          {page === 'lab' && <Lab {...ctx} labFocus={labFocus} clearLabFocus={() => setLabFocus(null)} />}
           {page === 'dashboard' && <Dashboard {...ctx} />}
           {page === 'speaking' && <Speaking {...ctx} agent={agent} />}
           {page === 'voices' && <VoiceStudio user={user} agent={agent} refreshKey={refreshKey} />}
@@ -298,7 +302,7 @@ export default function App() {
           {page === 'evaluation' && <Evaluation />}
           {page === 'report' && <Parent user={user} childId={childId} setChildId={setChildId} />}
         </div>
-        <VoiceDock agent={agent} compact={!['guru', 'home', 'speaking', 'voices'].includes(page)}
+        <VoiceDock agent={agent} compact={page === 'lab' || !['guru', 'home', 'speaking', 'voices'].includes(page)}
           placeholder={role === 'student' ? "…or type, e.g. 'I think 3/9 because 1 plus 2 is 3'" : role === 'teacher'
             ? '…or type, e.g. "kaun se bachche percentage mein kamzor hain?"' : '…or type, e.g. "How is my child doing?"'} />
       </main>

@@ -29,7 +29,28 @@ CREATE TABLE IF NOT EXISTS guru_turns(
 CREATE INDEX IF NOT EXISTS guru_turns_student ON guru_turns(student_id, id);
 CREATE TABLE IF NOT EXISTS guru_alerts(
   id INTEGER PRIMARY KEY AUTOINCREMENT, student_id TEXT, ts REAL, misconception_id TEXT, note TEXT, resolved INTEGER DEFAULT 0);
+-- One row per answered item, from any source (lesson, transfer test, forgetting radar, experiment, debate, working).
+CREATE TABLE IF NOT EXISTS guru_attempts(
+  id INTEGER PRIMARY KEY AUTOINCREMENT, student_id TEXT, ts REAL, concept_id TEXT, kind TEXT, context TEXT,
+  difficulty INTEGER, evidence TEXT, correct INTEGER, hedged INTEGER, confidence REAL, fingerprint TEXT,
+  probe_for TEXT, source TEXT, question TEXT, response TEXT, heard TEXT, matches TEXT DEFAULT '[]', lang TEXT);
+CREATE INDEX IF NOT EXISTS guru_attempts_student ON guru_attempts(student_id, concept_id, id);
+-- Counterfactual teaching engine: one row per explanation given, with the outcome on the next UNSEEN item.
+CREATE TABLE IF NOT EXISTS guru_interventions(
+  id INTEGER PRIMARY KEY AUTOINCREMENT, student_id TEXT, ts REAL, concept_id TEXT, misconception_id TEXT,
+  style TEXT, trigger_fp TEXT, expected REAL, outcome INTEGER, outcome_ts REAL, outcome_fp TEXT);
+CREATE INDEX IF NOT EXISTS guru_interventions_student ON guru_interventions(student_id, concept_id, id);
+CREATE TABLE IF NOT EXISTS guru_debates(
+  id INTEGER PRIMARY KEY AUTOINCREMENT, student_id TEXT, ts REAL, claim_id TEXT, concept_id TEXT,
+  skills TEXT DEFAULT '{}', transcript TEXT DEFAULT '[]', done INTEGER DEFAULT 0);
+CREATE TABLE IF NOT EXISTS guru_experiments(
+  id INTEGER PRIMARY KEY AUTOINCREMENT, student_id TEXT, ts REAL, exp_type TEXT, concept_id TEXT,
+  success INTEGER, strategy TEXT, moves INTEGER, data TEXT DEFAULT '{}');
 """
+
+# Every per-student table, so demo cleanup and resets stay in one place.
+STUDENT_TABLES = ("guru_turns", "guru_hypotheses", "guru_alerts", "guru_attempts", "guru_interventions", "guru_debates",
+                  "guru_experiments")
 
 RELAPSE_PRIOR = 0.30          # a misconception once confirmed starts from a higher prior if it seems to return
 
@@ -114,5 +135,21 @@ def revisit_candidate(db: DB, student_id: str, concept: str, model, t: float) ->
     weak = [(c, model.p_now(c, t)) for c in ancestors if model.s[c].n > 0 and model.p_now(c, t) < 0.55]
     if weak:
         c, p = min(weak, key=lambda x: x[1])
-        return {"concept": c, "misconception": None, "days_ago": None, "status": "faded", "mastery": round(p, 2)}
+        since = t - model.s[c].last_t if model.s[c].last_t is not None else None
+        return {"concept": c, "misconception": None, "days_ago": None, "status": "faded", "mastery": round(p, 2),
+                "days_since": round(since, 1) if since is not None else None}
+    # Forgetting radar: a learned prerequisite about to cross the retention threshold is checked BEFORE it is forgotten.
+    from .radar import FADING_DAYS, LEARNED, days_to
+    fading = []
+    for c in ancestors:
+        st = model.s[c]
+        if st.n == 0 or st.last_t is None or st.p < LEARNED or t - st.last_t < 3:
+            continue
+        left = days_to(st.p, st.stability, t - st.last_t)
+        if left <= FADING_DAYS:
+            fading.append((c, left, t - st.last_t))
+    if fading:
+        c, left, since = min(fading, key=lambda x: x[1])
+        return {"concept": c, "misconception": None, "days_ago": None, "status": "fading", "mastery": round(model.p_now(c, t), 2),
+                "days_since": round(since, 1), "days_to_threshold": round(left, 1)}
     return None

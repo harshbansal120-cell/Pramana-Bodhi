@@ -16,6 +16,7 @@ import Speaking from './pages/Speaking.jsx'
 import VoiceDock from './voice/VoiceDock.jsx'
 import { useVoiceAgent } from './voice/useVoiceAgent.js'
 import { listenOnce, speakOnce } from './voice/once.js'
+import { openLive } from './voice/geminiLive.js'
 
 // Three kinds of user. For each, the first page is a voice conversation; the dashboards are secondary
 // screens that the voice can open. The voice dock is on every page.
@@ -128,9 +129,42 @@ function VoiceSignIn({ onPick }) {
   const [lines, setLines] = useState([])
   const [err, setErr] = useState('')
   useEffect(() => { api.get('/api/agent/status').then(setStatus).catch(() => setStatus({})) }, [])
-  const gnani = !!status?.gnani?.ready
+  const gnani = !!(status?.gnani?.ready || status?.gnani?.configured)
+  // Gemini Live: Gemini streams the conversation; every turn still goes through /api/agent/identify.
+  const runLive = async () => {
+    let state = null
+    let sess = null
+    let finished = false
+    const first = await api.post('/api/agent/identify', { text: '', state })
+    state = first.state
+    setLines((l) => [...l, { who: 'agent', text: first.say }])
+    await new Promise((resolve, reject) => {
+      openLive({
+        purpose: 'signin',
+        onUtterance: async (text) => {
+          if (finished || !text) return ''
+          setLines((l) => [...l, { who: 'user', text }])
+          const res = await api.post('/api/agent/identify', { text, state })
+          state = res.state
+          setLines((l) => [...l, { who: 'agent', text: res.say }])
+          if (res.done) {
+            finished = true
+            try { sessionStorage.setItem('pramana.autolive', '1') } catch { /* storage */ }
+            // let Guru finish "Welcome, Asha!" before the page changes
+            setTimeout(() => { sess?.close(); onPick(res.done.role, res.done.user); resolve() }, 1800)
+          }
+          return res.speak || res.say
+        },
+        onClose: () => { if (!finished) resolve() },
+      }).then((s) => { sess = s; s.say(first.speak || first.say) }).catch(reject)
+      setTimeout(() => { if (!finished) { sess?.close(); resolve() } }, 120000)
+    })
+  }
   const run = async () => {
     setBusy(true); setErr('')
+    if (status?.voice === 'live') {
+      try { await runLive(); setBusy(false); return } catch (e) { setErr(`Gemini Live unavailable, using ${gnani ? 'Gnani' : 'browser'} voice.`) }
+    }
     let state = null
     try {
       let res = await api.post('/api/agent/identify', { text: '', state })

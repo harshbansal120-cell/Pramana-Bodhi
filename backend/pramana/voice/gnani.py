@@ -22,9 +22,20 @@ import re
 import time
 from concurrent.futures import ThreadPoolExecutor
 
+import logging
+
 import httpx
 
 from .. import config
+
+log = logging.getLogger("pramana.voice")
+
+# One keep-alive client for every Gnani call: reusing the TLS connection saves a handshake (often 100-300 ms) per request.
+_client = httpx.Client(timeout=20.0, limits=httpx.Limits(max_keepalive_connections=8, keepalive_expiry=120))
+
+
+def _post(url: str, **kw) -> httpx.Response:
+    return _client.post(url, **kw)
 
 TTS_LANG = {"en": "en-IN", "hinglish": "hi-en", "hi": "hi-IN"}
 
@@ -57,7 +68,7 @@ def _headers() -> dict:
 
 def _stt_once(audio: bytes, filename: str, content_type: str, fields: dict, timeout: float) -> dict:
     try:
-        r = httpx.post(f"{config.GNANI_BASE}/stt/v3", headers=_headers(), data=fields,
+        r = _post(f"{config.GNANI_BASE}/stt/v3", headers=_headers(), data=fields,
                        files={"audio_file": (filename, audio, content_type)}, timeout=timeout)
     except httpx.HTTPError as e:
         raise GnaniError(f"Could not reach Gnani STT: {e}") from e
@@ -110,6 +121,7 @@ def transcribe(audio: bytes, *, filename: str = "utterance.wav", content_type: s
             alts.append(alt)
     if not text and alts:
         text, alts = alts[0], []
+    log.info("voice stt provider=gnani passes=%d ms=%d", len(passes), (time.time() - t0) * 1000)
     return {"text": text, "alternatives": alts, "language": primary.get("detected_language_code"),
             "latency_ms": round((time.time() - t0) * 1000), "provider": "gnani", "model": primary.get("model"),
             "truncated": bool(primary.get("truncated"))}
@@ -142,15 +154,18 @@ def synthesize(text: str, lang: str = "en", *, voice: str | None = None, speed: 
     cache_dir.mkdir(parents=True, exist_ok=True)
     path = cache_dir / f"{key}.{container}"
     if path.exists():
+        log.info("voice tts provider=gnani cached=1 chars=%d", len(text))
         return path.read_bytes(), mime
+    t0 = time.time()
     try:
-        r = httpx.post(f"{config.GNANI_BASE}/api/v1/tts/inference", headers={**_headers(), "Content-Type": "application/json"},
+        r = _post(f"{config.GNANI_BASE}/api/v1/tts/inference", headers={**_headers(), "Content-Type": "application/json"},
                        json=body, timeout=timeout)
     except httpx.HTTPError as e:
         raise GnaniError(f"Could not reach Gnani TTS: {e}") from e
     if r.status_code >= 400:
         raise GnaniError(f"Gnani TTS error {r.status_code}: {r.text[:300]}")
     path.write_bytes(r.content)
+    log.info("voice tts provider=gnani cached=0 chars=%d ms=%d", len(text), (time.time() - t0) * 1000)
     return r.content, r.headers.get("content-type", mime)
 
 
@@ -161,7 +176,7 @@ def clone_embedding(reference_wav: bytes, timeout: float = 60.0) -> dict:
     itself rather than a voice id, so it is stored with the persona and sent with every synthesis request.
     """
     try:
-        r = httpx.post(f"{config.GNANI_BASE}/api/v1/tts/voice-clone/embeddings", headers=_headers(),
+        r = _post(f"{config.GNANI_BASE}/api/v1/tts/voice-clone/embeddings", headers=_headers(),
                        files={"audio_file": ("teacher_voice.wav", reference_wav, "audio/wav")}, timeout=timeout)
     except httpx.HTTPError as e:
         raise GnaniError(f"Could not reach Gnani voice cloning: {e}") from e

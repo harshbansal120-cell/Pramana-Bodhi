@@ -34,7 +34,7 @@ export default function VoiceDock({ agent, placeholder, compact }) {
             <b>{agent.live ? STATE_LABEL[agent.state] : STATE_LABEL.idle}</b>
             <small className="muted">
               {agent.voice ? `${agent.voice.label} · ` : ''}
-              {agent.gnani ? 'Gnani Prisma v3 · Timbre v3' : 'Browser speech'}
+              {agent.provider === 'live' ? 'Gemini Live' : agent.gnani ? 'Gnani Prisma v3 · Timbre v3' : agent.status?.voice === 'live' ? 'Gemini Live (tap to start)' : 'Browser speech'}
               {agent.status?.brain?.ready ? ' · understands any phrasing' : ' · basic understanding (no LLM key)'}
               {agent.speed !== 1 ? ` · ${agent.speed < 1 ? 'slower' : 'faster'} voice` : ''}
             </small>

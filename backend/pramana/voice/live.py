@@ -1,0 +1,130 @@
+"""Gemini Live: low-latency streaming voice, used in preference to Gnani when a Gemini key is configured.
+
+The browser opens ONE WebSocket straight to Gemini Live (mic audio up, Guru's voice down, built-in voice-activity
+detection and barge-in), authorised by a short-lived *ephemeral token* minted here, so the API key never leaves
+the server.
+
+Live is the voice, not the brain. What Guru says is still decided by Pramana's server (the lesson engine, the
+sign-in flow, the agent brain), because that is where answers are checked. The session is set up so that:
+
+    1. for every user utterance Live calls the tool `respond(utterance)` instead of answering by itself;
+    2. the browser forwards the utterance to Pramana (`/api/agent/turn` or `/api/agent/identify`);
+    3. the reply goes back as the tool result, and Live speaks it word for word.
+
+Text that Guru wants to say unprompted (a greeting, the first sign-in question) is sent as a user message starting
+with the marker SAY_MARKER, which the system instruction tells Live to read aloud verbatim.
+
+Docs: https://ai.google.dev/gemini-api/docs/live-api/ephemeral-tokens and https://ai.google.dev/api/live
+"""
+from __future__ import annotations
+
+import datetime as dt
+import logging
+import os
+import time
+
+import httpx
+
+from .. import config
+
+log = logging.getLogger("pramana.voice")
+
+API_BASE = "https://generativelanguage.googleapis.com"
+WS_URL = (f"wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta."
+          f"GenerativeService.BidiGenerateContentConstrained")
+SAY_MARKER = "[[SAY]]"
+
+SYSTEM = f"""You are the voice of Pramana Guru, a school maths learning app used by students, teachers and parents \
+in India. You are ONLY the voice: you never decide what to say yourself.
+
+Rules, always:
+1. Whenever the user says anything (a question, an answer, a number, "yes", a name, small talk, anything), call the \
+function `respond` with `utterance` set to exactly what they said, in the language and script they used (Hindi in \
+Devanagari, Hinglish in Roman script, English as English). Keep numbers exactly as spoken. Do not speak before the \
+function returns.
+2. When `respond` returns, say its `say` text aloud exactly, word for word, in the same language. Do not add, \
+remove, translate, summarise or comment. Do not add greetings or filler like "Sure" or "Okay". If `say` is \
+empty, stay silent.
+3. If a user message starts with {SAY_MARKER}, say the text after the marker aloud exactly and do nothing else. \
+Do not call any function for it.
+4. If you could not make out any words (noise, silence, coughing), stay silent and do not call the function.
+Speak warmly and clearly, at a natural pace for a child, with an Indian accent when speaking English."""
+
+RESPOND_TOOL = {
+    "name": "respond",
+    "description": "Send what the user just said to Pramana Guru and get back exactly what to say in reply.",
+    "parameters": {
+        "type": "OBJECT",
+        "properties": {"utterance": {"type": "STRING", "description": "Exactly what the user said, in their own language and script."}},
+        "required": ["utterance"],
+    },
+    "behavior": "BLOCKING",            # wait for Pramana's answer before speaking (async is the 3.8 Live default)
+}
+
+
+def available() -> bool:
+    return bool(os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY"))
+
+
+def _key() -> str:
+    return os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY") or ""
+
+
+def provider() -> str:
+    """The voice stack the browser should use right now."""
+    from . import gnani
+
+    want = config.VOICE_PROVIDER
+    if want == "browser":
+        return "browser"
+    if want == "gnani":
+        return "gnani" if gnani.available() else "browser"
+    if want in ("live", "auto") and available():
+        return "live"
+    return "gnani" if gnani.available() else "browser"
+
+
+def setup_message(purpose: str = "agent") -> dict:
+    """The first WebSocket message the browser sends (also locked into the token where the API allows)."""
+    vad = {"startOfSpeechSensitivity": "START_SENSITIVITY_HIGH", "endOfSpeechSensitivity": "END_SENSITIVITY_HIGH",
+           "prefixPaddingMs": 200, "silenceDurationMs": config.GEMINI_LIVE_SILENCE_MS}
+    return {"setup": {
+        "model": f"models/{config.GEMINI_LIVE_MODEL}",
+        "generationConfig": {"responseModalities": ["AUDIO"],
+                             "speechConfig": {"voiceConfig": {"prebuiltVoiceConfig": {"voiceName": config.GEMINI_LIVE_VOICE}}}},
+        "systemInstruction": {"parts": [{"text": SYSTEM}]},
+        "tools": [{"functionDeclarations": [RESPOND_TOOL]}],
+        "inputAudioTranscription": {},
+        "outputAudioTranscription": {},
+        "realtimeInputConfig": {"automaticActivityDetection": vad, "activityHandling": "START_OF_ACTIVITY_INTERRUPTS"},
+    }}
+
+
+def create_token(purpose: str = "agent", timeout: float = 10.0) -> dict:
+    """Mint a single-use ephemeral token: 1 minute to open the session, 30 minutes of conversation."""
+    if not available():
+        raise RuntimeError("Set GEMINI_API_KEY to use Gemini Live.")
+    now = dt.datetime.now(tz=dt.timezone.utc)
+    iso = lambda d: d.isoformat().replace("+00:00", "Z")          # noqa: E731
+    setup = setup_message(purpose)["setup"]
+    constrained = {k: v for k, v in setup.items() if k != "model"}
+    body = {"uses": 1, "expireTime": iso(now + dt.timedelta(minutes=30)),
+            "newSessionExpireTime": iso(now + dt.timedelta(minutes=1)),
+            "liveConnectConstraints": {"model": setup["model"], "config": constrained}}
+    t0 = time.time()
+    headers = {"x-goog-api-key": _key(), "Content-Type": "application/json"}
+    r = httpx.post(f"{API_BASE}/v1beta/auth_tokens", headers=headers, json=body, timeout=timeout)
+    if r.status_code == 400:
+        # The constraint schema is stricter than the setup message: lock only the model and modality, and let the
+        # browser send the rest of the setup (system instruction, tool, voice) as its first message.
+        log.warning("live token: full constraints rejected (%s); retrying with model-only constraints", r.text[:200])
+        body["liveConnectConstraints"] = {"model": setup["model"], "config": {"responseModalities": ["AUDIO"]}}
+        r = httpx.post(f"{API_BASE}/v1beta/auth_tokens", headers=headers, json=body, timeout=timeout)
+    if r.status_code >= 400:
+        raise RuntimeError(f"Gemini Live token error {r.status_code}: {r.text[:300]}")
+    name = r.json().get("name")
+    if not name:
+        raise RuntimeError("Gemini Live returned no token")
+    log.info("voice live token model=%s ms=%d", config.GEMINI_LIVE_MODEL, (time.time() - t0) * 1000)
+    return {"token": name, "ws_url": WS_URL, "model": config.GEMINI_LIVE_MODEL, "voice": config.GEMINI_LIVE_VOICE,
+            "setup": setup_message(purpose), "say_marker": SAY_MARKER}

@@ -7,7 +7,7 @@ from pydantic import BaseModel
 from .. import config, llm
 from ..db import get_db
 from ..speech import assess as SA
-from ..voice import gnani, persona as VP
+from ..voice import gnani, live, persona as VP
 from ..voice.verbalize import verbalize
 from . import brain, messages as MSG, onboard, tools, users
 
@@ -52,7 +52,8 @@ def _guard(fn, *a, **kw):
 @router.get("/status")
 def status():
     return {"brain": {"spec": llm.spec_for("agent"), "ready": llm.available("agent")},
-            "gnani": {"ready": gnani.available(), "stt_model": config.GNANI_STT_MODEL, "tts_model": config.GNANI_TTS_MODEL,
+            "voice": live.provider(), "live": {"ready": live.provider() == "live", "model": config.GEMINI_LIVE_MODEL},
+            "gnani": {"ready": gnani.available() and live.provider() == "gnani", "configured": gnani.available(), "stt_model": config.GNANI_STT_MODEL, "tts_model": config.GNANI_TTS_MODEL,
                       "voice": config.GNANI_TTS_VOICE}}
 
 

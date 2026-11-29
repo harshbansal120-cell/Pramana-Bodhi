@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import re
 import threading
 import time
@@ -24,6 +25,26 @@ from .llm import LLMError, LLMUnavailable
 from .service import kb_stats, load_graph, load_model, today, unit_view
 
 app = FastAPI(title="Pramana")
+
+# Voice and agent timings go to the server log (visible in Render's Logs tab): which provider handled speech,
+# and how long each step took. Example line: "voice stt provider=gnani passes=2 ms=840".
+_log = logging.getLogger("pramana")
+if not _log.handlers:
+    _h = logging.StreamHandler()
+    _h.setFormatter(logging.Formatter("%(asctime)s %(name)s %(message)s"))
+    _log.addHandler(_h)
+_log.setLevel(logging.INFO)
+_log.propagate = False
+
+
+@app.middleware("http")
+async def _timing(request, call_next):
+    t0 = time.time()
+    response = await call_next(request)
+    path = request.url.path
+    if path.startswith(("/api/agent", "/api/voice", "/api/guru/turn", "/api/guru/start")):
+        logging.getLogger("pramana.http").info("%s %s %d ms=%d", request.method, path, response.status_code, (time.time() - t0) * 1000)
+    return response
 app.add_middleware(CORSMiddleware, allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
                    allow_methods=["*"], allow_headers=["*"])
 db = get_db()

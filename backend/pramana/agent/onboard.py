@@ -11,12 +11,16 @@ small state the client carries between turns, and returns what to say next:
 from __future__ import annotations
 
 import json
+import logging
 import re
+import time
 
 from .. import llm
 from ..db import DB
 from ..voice.verbalize import verbalize
 from . import tools, users
+
+log = logging.getLogger("pramana.agent")
 
 ROLE_WORDS = {
     "teacher": r"teacher|tichar|टीचर|shikshak|shikshika|शिक्षक|शिक्षिका|adhyapak|adhyapika|अध्यापक|अध्यापिका|"
@@ -116,14 +120,23 @@ def identify(db: DB, text: str, state: dict | None = None) -> dict:
     known = st.get("known") or {}
     text = (text or "").strip()
     answer = None
-    if llm.available("agent") and text:
+    p = rules_parse(text)
+    # Rules first: they answer in microseconds and handle the common turns ("Student", "haan", "Main Asha hoon").
+    # The model is asked only when the rules found nothing useful in a non-trivial utterance.
+    short_answer = bool(YES.search(text) or NO.search(text)) and len(text.split()) <= 4
+    rules_found = bool(p.get("role") or p.get("name") or p.get("child")) or short_answer
+    awaiting_name = bool(known.get("role")) and not known.get("name")
+    if not rules_found and awaiting_name and text and 1 <= len(text.split()) <= 3 and not re.search(r"\d", text):
+        p["name"] = _clean_name(text)            # the reply to "What is your name?" is usually just the name
+        rules_found = bool(p["name"])
+    if not rules_found and text and llm.available("agent"):
+        t0 = time.time()
         try:
             p = llm_parse(text, known)
             answer = p.pop("answer", None)
         except Exception:
-            p = rules_parse(text)
-    else:
-        p = rules_parse(text)
+            pass
+        log.info("agent identify llm ms=%d", (time.time() - t0) * 1000)
     if answer is None:
         answer = "yes" if YES.search(text) and len(text.split()) <= 4 else "no" if NO.search(text) and len(text.split()) <= 4 else "neither"
     lang = known.get("language") or p.get("language") or "hinglish"

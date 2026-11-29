@@ -166,7 +166,7 @@ def test_recording_takes_quality_and_clone_with_fake_gnani(db, monkeypatch):
         sent["bytes"] = len(kw["files"]["audio_file"][1])
         return R()
     monkeypatch.setattr(gnani.config, "GNANI_API_KEY", "k")
-    monkeypatch.setattr(gnani.httpx, "post", post)
+    monkeypatch.setattr(gnani, "_post", post)
     out = VP.clone(db, p["id"])
     assert out["cloned_now"] and out["has_clone"] and sent["url"].endswith("/api/v1/tts/voice-clone/embeddings")
     secs = (sent["bytes"] - 44) / 2 / 16000
@@ -188,7 +188,7 @@ def test_synthesize_with_clone_uses_vc_model_and_drops_tags(monkeypatch, tmp_pat
     def post(url, **kw):
         sent.update(kw["json"])
         return R()
-    monkeypatch.setattr(gnani.httpx, "post", post)
+    monkeypatch.setattr(gnani, "_post", post)
     gnani.synthesize("<excited> bahut badhiya", "hinglish", speaker_embedding={"embedding": "e", "shape": [1, 768], "dtype": "x"})
     assert sent["model"] == "vachana-vc-v1" and sent["text"] == "bahut badhiya" and "voice" not in sent
     gnani.synthesize("hello", "en", speed=0.93)

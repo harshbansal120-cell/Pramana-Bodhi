@@ -61,7 +61,7 @@ export async function createRecorder({ onUtterance, onSpeechStart, onLevel }) {
   const pre = []               // pre-roll ring
   const PRE_FRAMES = Math.ceil(350 / frameMs)
   const ONSET_FRAMES = Math.ceil(160 / frameMs)
-  const HANGOVER_FRAMES = Math.ceil(800 / frameMs)
+  const HANGOVER_FRAMES = Math.ceil(650 / frameMs)   // silence that ends an utterance; shorter = snappier replies
   const MAX_FRAMES = Math.floor(28000 / frameMs)
 
   const finish = () => {

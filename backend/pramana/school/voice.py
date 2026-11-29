@@ -21,7 +21,7 @@ from . import assign, insight, store
 
 ACTIONS = {
     "teacher": ("create_class", "enrol_students", "mark_attendance", "assign_homework", "create_quiz", "add_parent",
-                "assign_teacher", "add_exam", "student_note", "class_status", "interventions_report"),
+                "assign_teacher", "add_exam", "student_note", "class_status", "interventions_report", "classroom_live"),
     "student": ("study_today", "my_homework"),
     "parent": ("school_update",),
 }
@@ -37,7 +37,8 @@ PROMPT = {
 - add_exam: schedule a test or exam for a class.
 - student_note: record feedback about one student for the student and their parent.
 - class_status: asks about homework completion, attendance or quiz results of a class.
-- interventions_report: asks which students need intervention or extra help now, or who is at risk.""",
+- interventions_report: asks which students need intervention or extra help now, or who is at risk.
+- classroom_live: Classroom Mode on the teacher's device for the whole class: starting it ("aaj Class 6 ko fractions padhana hai", "start classroom mode for percentages"), and while state.classroom_live is set: a student's or group's answer ("Aarav ne kaha 3 by 5", "group 2 says 50"), "answers dikhao", "agla sawaal", "explain it", "class khatam".""",
     "student": """- study_today: asks what to study or do today ("aaj mujhe kya padhna chahiye?").
 - my_homework: asks about their homework, assignments, quizzes or tests due.""",
     "parent": """- school_update: asks about homework, attendance, time spent studying, upcoming exams, teacher feedback, or \
@@ -67,8 +68,13 @@ WEEKDAYS = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", 
 HI_WEEKDAYS = {"somvar": 0, "mangalvar": 1, "budhvar": 2, "guruvar": 3, "shukravar": 4, "shanivar": 5, "ravivar": 6}
 
 
-def rules_action(role: str, text: str) -> str | None:
+def rules_action(role: str, text: str, live: bool = False) -> str | None:
     """A school action for this utterance, or None to let the existing rules decide."""
+    from . import live_class as LC
+
+    if role == "teacher" and (LC.START_RE.search(text) or (live and (LC.REVEAL_RE.search(text) or LC.NEXT_RE.search(text) or
+                                                                    LC.END_RE.search(text) or LC.split_answer(text)[0]))):
+        return "classroom_live"
     if role == "teacher":
         for name, pat in (("interventions_report", INTERVENE_RE), ("class_status", STATUS_RE), ("create_quiz", QUIZ_FROM_RE),
                           ("create_class", CREATE_CLASS_RE), ("add_parent", PARENT_ADD_RE), ("enrol_students", ENROL_RE),
@@ -372,6 +378,14 @@ def _interventions_report(db, uid, text, hi):
         f"{r['name']}: {r['reasons'][0]}{'; suggested: ' + r['recommendation'] if r['recommendation'] else ''}." for r in top) +
         " These are estimates from recorded work; please review them on the Classroom screen.")
     return {"say": say, "navigate": {"view": "classroom"}, "data": {"interventions": rows}}
+
+
+def _classroom_live(db, uid, text, hi):
+    from . import live_class as LC
+
+    c = _current_class(db, uid, text)
+    r = LC.handle_utterance(db, uid, text, "hinglish" if hi else "en", {"id": c["id"]} if c else None)
+    return {"say": r["say"], "navigate": {"view": "classmode"}, "data": {"live": r.get("live"), "live_summary": r.get("summary"), "school_changed": True}}
 
 
 def _study_today(db, uid, text, hi):

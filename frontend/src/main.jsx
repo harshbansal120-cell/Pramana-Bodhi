@@ -6,3 +6,8 @@ import './lab.css'
 import './school.css'
 
 createRoot(document.getElementById('root')).render(<App />)
+
+// Offline Mode: keep the app shell available without internet
+if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+  window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}))
+}

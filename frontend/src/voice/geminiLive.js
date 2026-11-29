@@ -139,13 +139,14 @@ export async function openLive({ purpose = 'agent', onUtterance, onUserCaption, 
     ws.send(JSON.stringify({ clientContent: { turns: [{ role: 'user', parts: [{ text: `${marker} ${text}` }] }], turnComplete: true } }))
   }
 
+  const cancelled = new Set()
   const handleToolCall = async (call) => {
     turn.tool = true
     onState?.('thinking')
     const utter = String(call.args?.utterance || turn.heard || '').trim()
     let reply = ''
     try { reply = (await onUtterance(utter, turn.heard.trim())) || '' } catch (e) { reply = '' }
-    if (ws.readyState === 1) {
+    if (ws.readyState === 1 && !cancelled.has(call.id)) {     // a cancelled call (the user moved on) gets no late answer
       ws.send(JSON.stringify({ toolResponse: { functionResponses: [{ id: call.id, name: call.name, response: { say: reply } }] } }))
     }
   }
@@ -156,6 +157,7 @@ export async function openLive({ purpose = 'agent', onUtterance, onUserCaption, 
     try { m = JSON.parse(raw) } catch { return }
     if (m.setupComplete) { open = true; ready?.(); return }
     if (m.toolCall?.functionCalls) { for (const c of m.toolCall.functionCalls) handleToolCall(c); return }
+    if (m.toolCallCancellation?.ids) { m.toolCallCancellation.ids.forEach((id) => cancelled.add(id)); return }
     const sc = m.serverContent
     if (!sc) { if (m.goAway) onClose?.('goaway'); return }
     if (sc.interrupted) {

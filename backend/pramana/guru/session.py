@@ -25,7 +25,7 @@ from fractions import Fraction as F
 from .. import llm
 from ..db import DB
 from ..service import load_model, save_updates, today
-from . import attempts, contexts, curriculum, interventions, lingua, memory, misconceptions as M, problems as P, radar, transfer
+from . import attempts, contexts, curriculum, interventions, lingua, memory, misconceptions as M, problems as P, radar, teach, transfer
 from .diagnosis import Diagnoser, Evidence, classify, next_move
 from .grounding import lanes, passage
 from .spoken import fmt, read
@@ -75,6 +75,7 @@ T = {  # phrasebook: key -> (English, Hinglish)
                  "{concept} aapko aa gaya. Ek aur, bilkul alag jagah par: "),
     "transfer_ok": ("It works in a new setting too, so this is real understanding. ", "Nayi jagah par bhi chal gaya, yeh asli samajh hai. "),
     "retry_mistake": ("{invite} ", "{invite} "),
+    "your_turn": ("Your turn: ", "Ab tumhari baari: "),
     "lang_switched": ("Switching language. We are still on {concept}: ", "Bhasha badal rahe hain. Hum abhi bhi {concept} par hain: "),
     "progress_none": ("We haven't practised anything yet. Tell me what you'd like to learn.",
                       "Abhi tak humne kuch practice nahi kiya. Batao kya seekhna hai?"),
@@ -297,6 +298,7 @@ class Lesson:
         analogy = contexts.analogy(concept, ctx, self.lang)
         explain = info["summary"] if self.lang == "en" and not analogy else None
         illustrative = " ".join(x for x in (analogy, explain) if x)
+        card = self._card(concept)
         pr = self._new_problem(concept, 1 if simpler else None)
         self.s["phase"] = "answer"
         head = _t("hello", self.lang, name=self.student["name"], concept=_name(concept)) + " " if greet else ""
@@ -304,9 +306,38 @@ class Lesson:
         parts = [head]
         if book:
             parts.append(("From your textbook: " if self.lang == "en" else "Aapki kitaab kehti hai: ") + book["quote"])
-        parts += [illustrative, question]
+        taught = teach.spoken_summary(card) if card else ""
+        parts += [illustrative, taught, question]
         say = " ".join(p for p in parts if p).strip()
-        return self._reply(say, lanes(book, illustrative or None, question, self.lang), extra={"textbook": bool(book)})
+        lane_list = lanes(book, " ".join(x for x in (illustrative, taught) if x) or None, question, self.lang)
+        return self._reply(say, lane_list, extra={"textbook": bool(book), "teach": card})
+
+    def _card(self, concept: str) -> dict | None:
+        """An explanation for this student: their best style, their setting, and any misconception they hold now."""
+        try:
+            open_m = self.diag.leading(concept)
+            style = interventions.preferred(self.db, self.sid)
+            return teach.creative(concept, self.lang, self.s.get("context") or "neutral",
+                                  interventions.STYLES.get(style, {}).get("modality") if style else None,
+                                  open_m.misconception if open_m else None, seed=self.s.get("turns", 0))
+        except Exception:
+            return None
+
+    def explain(self) -> dict:
+        """'Phir se samjhao', 'explain with a picture': teach the concept again, step by step, then back to the question."""
+        concept = self.s.get("concept")
+        if not concept:
+            return self._reply(_t("progress_none", self.lang))
+        card = self._card(concept)
+        pr = self.problem
+        if not pr or self.s.get("phase") == "done":
+            pr = self._new_problem(concept, 1)
+            self.s["phase"] = "answer"
+        said = teach.spoken_summary(card, max_steps=6) if card else curriculum.BY_ID[concept]["summary"]
+        q = _t("your_turn", self.lang) + pr.text
+        return self._reply(said + " " + q, [{"lane": "illustrative", "text": said, "label": "Guru explains" if self.lang == "en" else "Guru samjhaate hain"},
+                                             {"lane": "question", "text": q, "label": ""}],
+                           move={"action": "explain"}, extra={"teach": card})
 
     def turn(self, text: str, asr_confidence: float | None = None, alternatives: list[str] | None = None) -> dict:
         if not self.s.get("concept"):
@@ -383,6 +414,8 @@ class Lesson:
             return self._on_attempt("I don't know", None, None, forced=True)
         if action == "progress":
             return self._progress()
+        if action == "explain":
+            return self.explain()
         if action == "doubt":
             return self._aside(args.get("say") or "", kind="doubt")
         return self._aside(args.get("say") or "", kind=action, navigate=args.get("view"))
@@ -503,11 +536,13 @@ class Lesson:
 
     def _simpler(self) -> dict:
         concept = self.s["concept"]
+        card = self._card(concept)
         pr = self._new_problem(concept, 1)
         analogy = contexts.analogy(concept, self.s.get("context", "neutral"), self.lang) or ""
+        taught = teach.spoken_summary(card) if card else ""
         q = _t("try", self.lang) + pr.text
-        say = " ".join(x for x in (_t("simpler", self.lang), analogy, q) if x)
-        return self._reply(say, lanes(None, analogy or None, q, self.lang))
+        say = " ".join(x for x in (_t("simpler", self.lang), analogy, taught, q) if x)
+        return self._reply(say, lanes(None, " ".join(x for x in (analogy, taught) if x) or None, q, self.lang), extra={"teach": card})
 
     # ---- counterfactual teaching: one explanation style per trial
     def _explain(self, pr: P.Problem, mid: str | None = None) -> tuple[str, dict | None, str]:

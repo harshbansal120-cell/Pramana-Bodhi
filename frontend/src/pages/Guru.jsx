@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { api, masteryColor, pct } from '../api.js'
 import Visual from '../Visuals.jsx'
+import TeachCard from '../TeachCard.jsx'
 
 // Pramana Guru: the student's voice-first Socratic lesson, and the student's home screen.
 // Speech in and out is handled by the shared voice agent (Gnani Prisma/Timbre, or browser speech); every
@@ -76,6 +77,13 @@ function Thinking({ last }) {
 
 export default function Guru({ student, openSource, agent, openLab }) {
   const [initial, setInitial] = useState(null)
+  const teachHandler = useRef(null)
+  useEffect(() => {
+    agent?.setLocalHandler?.((text) => teachHandler.current?.(text) || null)
+    return () => agent?.setLocalHandler?.(null)
+  }, [agent])
+  const registerTeach = (fn) => { teachHandler.current = fn; return () => { if (teachHandler.current === fn) teachHandler.current = null } }
+  const speakText = (t) => agent?.speak?.({ say: t, lang: student.language === 'en' ? 'en' : 'hinglish' })
   const endRef = useRef()
   const loadedFor = useRef(null)
 
@@ -93,6 +101,7 @@ export default function Guru({ student, openSource, agent, openLab }) {
   useEffect(() => { endRef.current?.scrollIntoView({ behavior: 'smooth' }) }, [agent.turns, agent.state])
 
   const lastRes = [...agent.turns].reverse().find((t) => t.res?.mastery)?.res
+  const lastTeachIdx = agent.turns.map((t) => !!t.res?.teach).lastIndexOf(true)
   const mastery = (lastRes || initial)?.mastery || []
   const fresh = agent.turns.filter((t) => t.who === 'user').length === 0 && !initial?.concept
   const restart = async () => {
@@ -125,6 +134,7 @@ export default function Guru({ student, openSource, agent, openLab }) {
               <div key={i} className="bubble assistant g-bubble">
                 {(t.res?.lanes || [{ lane: 'question', text: t.text, label: '' }]).map((l, j) => <Lane key={j} l={l} openSource={openSource} />)}
                 {t.res?.visual && <Visual v={t.res.visual} />}
+                {t.res?.teach && <TeachCard card={t.res.teach} speak={speakText} register={i === lastTeachIdx ? registerTeach : null} />}
                 {t.res?.trial_result && <span className={`chip ${t.res.trial_result.outcome ? 'up' : 'down'}`}>
                   {t.res.trial_result.label} {t.res.trial_result.outcome ? 'helped' : "didn't stick"} on a new question</span>}
                 {t.res?.experiment && openLab && <button className="small" onClick={() => openLab({ experiment: t.res.experiment })}>🧪 Try it hands-on: {t.res.experiment.label}</button>}

@@ -10,6 +10,8 @@ import Guru from './pages/Guru.jsx'
 import Lab from './pages/Lab.jsx'
 import Today from './pages/Today.jsx'
 import Classroom from './pages/Classroom.jsx'
+import ClassMode from './pages/ClassMode.jsx'
+import Modes, { currentDevice } from './pages/Modes.jsx'
 import Teacher from './pages/Teacher.jsx'
 import Parent from './pages/Parent.jsx'
 import VoiceHome from './pages/VoiceHome.jsx'
@@ -24,10 +26,11 @@ import { openLive } from './voice/geminiLive.js'
 // screens that the voice can open. The voice dock is on every page.
 const NAV = {
   student: [['guru', 'Guru', 'Talk to your teacher'], ['today', 'Today', 'Homework, material, plan'], ['lab', 'Mind Lab', 'How you think and remember'], ['dashboard', 'My progress', 'Mastery and study plan'],
-    ['speaking', 'Speaking', 'Pronunciation and expression'], ['practice', 'Practice', 'Quizzes and mock exams'],
+    ['speaking', 'Speaking', 'Pronunciation and expression'], ['modes', 'Modes', 'Shared tablet, offline, phone'], ['practice', 'Practice', 'Quizzes and mock exams'],
     ['tutor', 'Doubts', 'Source-grounded chat']],
   teacher: [['home', 'Assistant', 'Ask about your class'], ['classroom', 'Classroom', 'Classes, homework, attendance'], ['voices', 'My voice', 'Your voice and phrases for Guru'],
-    ['teacher', 'Teacher Studio', 'Misconceptions, gaps, practice'],
+    ['teacher', 'Teacher Studio', 'Misconceptions, gaps, practice'], ['classmode', 'Classroom mode', 'One screen for the whole class'],
+    ['modes', 'Low-resource modes', 'Shared, offline, phone'],
     ['library', 'Library', 'Sources and ingestion'], ['evaluation', 'Evaluation', 'Measured results']],
   parent: [['home', 'Assistant', 'Ask about your child'], ['report', 'Child report', 'Progress in plain words']],
 }
@@ -38,12 +41,12 @@ const ROLE_INFO = {
 }
 // agent `navigate.view` -> page
 const VIEW_PAGE = {
-  student: { lesson: 'guru', lab: 'lab', today: 'today', mastery: 'dashboard', practice: 'practice', tutor: 'tutor', speaking: 'speaking' },
-  teacher: { home: 'home', classroom: 'classroom', voices: 'voices', studio: 'teacher', heatmap: 'teacher', misconceptions: 'teacher', practice: 'teacher', student: 'teacher',
+  student: { lesson: 'guru', lab: 'lab', today: 'today', modes: 'modes', mastery: 'dashboard', practice: 'practice', tutor: 'tutor', speaking: 'speaking' },
+  teacher: { home: 'home', classroom: 'classroom', classmode: 'classmode', modes: 'modes', voices: 'voices', studio: 'teacher', heatmap: 'teacher', misconceptions: 'teacher', practice: 'teacher', student: 'teacher',
     library: 'library', evaluation: 'evaluation' },
   parent: { home: 'home', report: 'report' },
 }
-const PAGE_VIEW = { guru: 'lesson', lab: 'lab', today: 'today', classroom: 'classroom', dashboard: 'mastery', practice: 'practice', tutor: 'tutor', home: 'home', teacher: 'studio',
+const PAGE_VIEW = { guru: 'lesson', lab: 'lab', today: 'today', classroom: 'classroom', classmode: 'classmode', modes: 'modes', dashboard: 'mastery', practice: 'practice', tutor: 'tutor', home: 'home', teacher: 'studio',
   library: 'library', evaluation: 'evaluation', report: 'report', speaking: 'speaking', voices: 'voices' }
 
 function StudentForm({ onDone, onCancel, existing }) {
@@ -199,6 +202,39 @@ function VoiceSignIn({ onPick }) {
   )
 }
 
+// Shared Device Mode: the tablet belongs to a class; students tap their name or just say it.
+function DeviceSignIn({ onPick }) {
+  const dev = currentDevice()
+  const [info, setInfo] = useState(null)
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState('')
+  useEffect(() => { if (dev) api.get(`/api/school/devices/${dev.id}`).then(setInfo).catch(() => setInfo(null)) }, [])  // eslint-disable-line react-hooks/exhaustive-deps
+  if (!dev || !info) return null
+  const choose = async (body) => {
+    try {
+      const u = await api.post(`/api/school/devices/${dev.id}/switch`, body)
+      try { sessionStorage.setItem('pramana.autolive', '1') } catch { /* storage */ }
+      onPick('student', u)
+    } catch (e) { setErr(e.status === 404 ? "I didn't catch a name from this class. Try again or tap your name." : e.message) }
+  }
+  const listen = async () => {
+    setBusy(true); setErr('')
+    await speakOnce({ say: 'Apna naam boliye. Say your name.', lang: 'hinglish' }, false)
+    const heard = await listenOnce(false, { lang: 'hi-IN' }).catch(() => ({ text: '' }))
+    setBusy(false)
+    if (heard.text) choose({ text: heard.text })
+  }
+  return (
+    <div className="device-signin card">
+      <b>{info.class_name || 'Shared tablet'}: who is learning now?</b>
+      <div className="row wrap">{info.roster.map((s) => <button key={s.id} className="ghost" onClick={() => choose({ student_id: s.id })}>{s.name}</button>)}</div>
+      <button className={`orb ${busy ? 'on' : ''}`} onClick={listen} aria-label="Say your name">🎙</button>
+      <small className="muted">Tap the mic and say “Main Diya hoon”. Each student's progress is saved separately.</small>
+      {err && <p className="note bad small">{err}</p>}
+    </div>
+  )
+}
+
 function Welcome({ onPick }) {
   const [role, setRole] = useState(null)
   const [list, setList] = useState([])
@@ -209,6 +245,7 @@ function Welcome({ onPick }) {
       <div className="brand big"><div className="brand-mark">प्र</div><div><b>Pramāṇa Guru</b><small>understands how you think</small></div></div>
       {!role ? (
         <>
+          <DeviceSignIn onPick={onPick} />
           <VoiceSignIn onPick={onPick} />
           <h2>…or tap who you are</h2>
           <div className="role-cards">
@@ -286,6 +323,37 @@ export default function App() {
   }, [])
 
   const agent = useVoiceAgent({ role, user, view: PAGE_VIEW[page], childId, onNavigate, onData })
+  const [online, setOnline] = useState(navigator.onLine)
+  useEffect(() => {
+    const on = () => setOnline(true), off = () => setOnline(false)
+    window.addEventListener('online', on); window.addEventListener('offline', off)
+    return () => { window.removeEventListener('online', on); window.removeEventListener('offline', off) }
+  }, [])
+  // every screen is reachable by voice: these actions are sent to the brain with each turn
+  useEffect(() => {
+    if (!role) return undefined
+    const nav = NAV[role].map(([id, label, hint]) => ({ id: `go_${id}`, label: `Open ${label}`, keywords: [...label.toLowerCase().split(' '), ...hint.toLowerCase().split(/[ ,]+/)], run: () => setPage(id) }))
+    const extra = [
+      { id: 'sign_out', label: 'Sign out or switch user', keywords: ['sign', 'out', 'logout', 'switch', 'user'], run: () => document.querySelector('.student-box .ghost:last-child')?.click() },
+      { id: 'voice_off', label: 'Stop speaking aloud (mute Guru)', keywords: ['mute', 'quiet', 'chup', 'stop', 'speaking'], run: () => agent.setVoiceOut(false) },
+      { id: 'voice_on', label: 'Speak aloud again (unmute Guru)', keywords: ['unmute', 'speak', 'aloud', 'bolo'], run: () => agent.setVoiceOut(true) },
+    ]
+    return agent.registerActions([...nav, ...extra])
+  }, [role, agent.registerActions])  // eslint-disable-line react-hooks/exhaustive-deps
+  // Shared Device Mode: "Main Diya hoon" / "ab Kabir ki baari" / "next student" switches the student instantly
+  useEffect(() => {
+    const dev = currentDevice()
+    if (!dev || role !== 'student') return undefined
+    const re = /(main|mai|i am|i'm|this is)\s+\w+\s*(hoon|hun|here)?$|\w+\s+(ki|ka|ke)\s+(baari|turn)|^(switch to|now it'?s)\s+\w+|next student|agla (student|bachcha)|\w+'?s turn/i
+    return agent.registerGlobalHandler((text) => {
+      if (!re.test(text.trim())) return null
+      return api.post(`/api/school/devices/${dev.id}/switch`, { text }).then((u) => {
+        try { sessionStorage.setItem('pramana.autolive', '1') } catch { /* storage */ }
+        setTimeout(() => pick('student', u), 900)
+        return { say: u.name === user?.name ? `You are ${u.name}.` : `Okay, ${u.name}'s turn.` }
+      }).catch(() => null)
+    })
+  }, [role, user?.id])  // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!session) return <Welcome onPick={pick} />
 
@@ -324,11 +392,16 @@ export default function App() {
       </nav>
 
       <main className="main">
+        {!online && <div className="offline-banner">Offline: downloaded lessons and practice still work (Modes → Offline). Answers sync when the internet returns.</div>}
         <div className="main-scroll">
           {page === 'guru' && <Guru {...ctx} agent={agent} />}
           {page === 'lab' && <Lab {...ctx} labFocus={labFocus} clearLabFocus={() => setLabFocus(null)} />}
           {page === 'today' && <Today {...ctx} agent={agent} refreshKey={refreshKey} focus={focus} />}
-          {page === 'classroom' && <Classroom user={user} refreshKey={refreshKey} />}
+          {page === 'classroom' && <Classroom user={user} refreshKey={refreshKey} agent={agent} />}
+          {page === 'classmode' && <ClassMode owner={role === 'teacher' ? user.id : `device:${currentDevice()?.id || user.id}`} agent={agent} focus={focus}
+            lang={user.language === 'en' ? 'en' : 'hinglish'} title={role === 'teacher' ? 'Classroom mode' : 'Group practice'} />}
+          {page === 'modes' && <Modes role={role} user={user} agent={agent} setPage={setPage} student={student}
+            onSwitchStudent={(u) => { try { sessionStorage.setItem('pramana.autolive', '1') } catch { /* storage */ } pick('student', u) }} />}
           {page === 'dashboard' && <Dashboard {...ctx} />}
           {page === 'speaking' && <Speaking {...ctx} agent={agent} />}
           {page === 'voices' && <VoiceStudio user={user} agent={agent} refreshKey={refreshKey} />}
@@ -340,7 +413,7 @@ export default function App() {
           {page === 'evaluation' && <Evaluation />}
           {page === 'report' && <Parent user={user} childId={childId} setChildId={setChildId} />}
         </div>
-        <VoiceDock agent={agent} compact={['lab', 'classroom'].includes(page) || !['guru', 'today', 'home', 'speaking', 'voices'].includes(page)}
+        <VoiceDock agent={agent} compact={['lab', 'classroom', 'modes'].includes(page) || !['guru', 'today', 'home', 'speaking', 'voices'].includes(page)}
           placeholder={role === 'student' ? "…or type, e.g. 'I think 3/9 because 1 plus 2 is 3'" : role === 'teacher'
             ? '…or type, e.g. "kaun se bachche percentage mein kamzor hain?"' : '…or type, e.g. "How is my child doing?"'} />
       </main>

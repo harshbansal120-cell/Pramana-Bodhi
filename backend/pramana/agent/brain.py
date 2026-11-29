@@ -18,6 +18,7 @@ lesson skip the model entirely (`source: "fast"`) to keep spoken answers snappy.
 from __future__ import annotations
 
 import json
+import logging
 import re
 import threading
 import time
@@ -31,6 +32,7 @@ from ..speech import assess as SA
 from ..voice import persona as VP
 from ..voice.verbalize import verbalize
 from ..school import insight as SI, voice as SV
+from . import lang as LANG
 from . import messages as MSG
 from . import tools, users
 
@@ -39,9 +41,10 @@ CONTEXT_IDS = [c for c in contexts.CONTEXTS if c != "neutral"]
 LANGS = ("en", "hinglish", "hi")
 LESSON_LANGS = LANGS + ("ta", "bn", "mr", "te")   # a lesson can switch to these; Guru translates with a term lock
 
-COMMON_ACTIONS = ("slower", "faster", "navigate", "chitchat", "clarify")
+_log = logging.getLogger("pramana.agent")
+COMMON_ACTIONS = ("slower", "faster", "navigate", "chitchat", "clarify", "ui_action")
 ACTIONS = {
-    "student": ("answer", "start_topic", "repeat", "simpler", "hint", "why", "show_solution", "dont_know", "example",
+    "student": ("answer", "start_topic", "explain", "repeat", "simpler", "hint", "why", "show_solution", "dont_know", "example",
                 "set_language", "doubt", "progress", "speech_practice", "speech_attempt", "stop", *COMMON_ACTIONS),
     "teacher": ("class_question", "student_report", "practice_set", "oral_assessment", "load_demo", "read_messages",
                 "message_parent", "speech_report", "record_voice", "add_phrase", "remove_phrase", "list_phrases",
@@ -52,8 +55,8 @@ ACTIONS = {
 for _r, _extra in SV.ACTIONS.items():          # classroom management actions (school layer)
     ACTIONS[_r] = (*ACTIONS[_r], *_extra)
 VIEWS = {
-    "student": ("lesson", "mastery", "practice", "tutor", "speaking", "lab", "today"),
-    "teacher": ("home", "studio", "heatmap", "misconceptions", "practice", "student", "library", "evaluation", "voices", "classroom"),
+    "student": ("lesson", "mastery", "practice", "tutor", "speaking", "lab", "today", "modes"),
+    "teacher": ("home", "studio", "heatmap", "misconceptions", "practice", "student", "library", "evaluation", "voices", "classroom", "classmode", "modes"),
     "parent": ("home", "report"),
 }
 VOICE_OPS = ("use_for_subject", "delete_voice", "speak_slower", "speak_faster")
@@ -77,8 +80,7 @@ include stray noise words. Infer what was meant from meaning and context. Never 
 - The latest correction wins: "fractions nahi, percentage sikhao" asks for percentage.
 - If the input is empty, noise, cut off, or ambiguous enough that acting could be wrong, choose "clarify" and put a \
 short clarifying question in `say`.
-- reply_language is the language the person is using now: "en" for English, "hinglish" for Hindi or mixed speech \
-(write Hindi words in Roman script), "hi" only for pure Hindi (write in Devanagari).
+- reply_language is the language the person is using now (see the last rule below).
 
 - slower / faster: the person wants the app to speak more slowly or faster ("thoda dheere boliye", "too fast").
 - When state.pending_confirmation is set, the app has just asked the person to confirm something (sending a message, \
@@ -87,6 +89,18 @@ deleting a voice). A yes in any form ("haan", "ji", "bhej do", "theek hai", "yes
 only the extra content in `message`.
 - Many users are not comfortable with technology. Never ask them to click, type or fill anything; everything can be \
 done by speaking.
+- Understand by MEANING, never by exact wording. People rephrase, ramble, start a sentence and change it, use their own \
+words for things ("uski padhai", "how is my boy managing", "kuch samajh mein aata hai usko?"). Pick the action that \
+matches what they want, even if no listed example sounds like it.
+- Use the conversation so far: "woh", "uska", "that one", "the same for Diya", "aur?" refer to what was just discussed \
+(recent_conversation and last_reply). A follow-up question continues the previous topic unless they clearly change it.
+- If the person interrupts a reply or changes their mind ("nahi nahi, ruko", "actually..."), act on the NEW request.
+- ui_action: they want something done on the screen in front of them that matches one of state.screen_actions (press \
+or open something, switch student, start or stop a mode, download lessons for offline use, upload, publish, save). \
+Set ui_action to that action's id and ui_args to any detail they gave (a name, number, topic, class). Prefer a \
+specific action over navigate when one matches.
+- Reply in the SAME language and script as the person's latest utterance: English -> "en"; Hindi or a mix written in \
+Roman script -> "hinglish"; anything written in Devanagari -> "hi" and write `say` in Devanagari.
 
 Writing `say`: it is spoken aloud. One to three short, warm sentences. No markdown, lists, emojis or symbols. Write \
 numbers as digits. Leave `say` null when the action does not need it. Use null for any argument that does not apply."""
@@ -99,6 +113,7 @@ to a check question, "the first one"). If a number is said during a lesson, it i
 into answer_text as said, but with numbers in digits ("पच्चीस" -> "25", "teen bata chaar" -> "3/4"). Never correct, \
 complete or improve the student's answer.
 - start_topic: wants to learn or switch to a topic; set concept. Also "my exam is tomorrow, explain fractions".
+- explain: wants the current concept taught or explained (again), in an easier, creative or visual way: "phir se samjhao", "explain with a picture", "kahani se samjhao", "I still don't get it, teach me properly", "diagram dikhao".
 - repeat, simpler, hint, why (why the method works), show_solution, dont_know.
 - example: wants a real-life explanation; set context to the closest of the allowed contexts.
 - set_language: asks Guru to speak another language; set language.
@@ -152,7 +167,8 @@ appear in it exactly as written. Be encouraging, concrete and free of jargon: de
 so match their language and keep it simple.
 Actions:
 - child_question: anything about how the child is doing, what they are learning, mistakes, time spent, what the \
-teacher has flagged. Answer in `say`.
+teacher has flagged, and HOW the child learns and thinks (use state.child.how_child_learns: what helps them learn, \
+their thinking patterns, what they understand and where they get stuck). Answer in `say`.
 - home_activities: how they can help at home. Suggest one or two concrete activities from the snapshot's \
 home_activity fields, in `say`.
 - switch_child: asks about another of their children; set student.
@@ -193,13 +209,15 @@ def _schema(role: str) -> dict:
         message_kind=llm.nullable(llm.enum(*MSG.KINDS)),
         urgency=llm.nullable(llm.enum(*MSG.URGENCY)),
         summary=llm.NSTR,
+        ui_action=llm.NSTR,
+        ui_args=llm.NSTR,
         reply_language=llm.enum(*LANGS),
         say=llm.NSTR,
     )
 
 
 PLAN_KEYS = ("concept", "context", "language", "view", "student", "group", "count", "answer_text", "speech_focus", "subject",
-             "phrase", "moment", "voice_op", "message", "message_kind", "urgency", "summary", "say")
+             "phrase", "moment", "voice_op", "message", "message_kind", "urgency", "summary", "ui_action", "ui_args", "say")
 
 
 def _empty_plan(action: str, **kw) -> dict:
@@ -220,11 +238,17 @@ def _llm_plan(role: str, user: dict, text: str, alternatives: list[str], detecte
         "speaker": {"role": role, "name": user.get("name"), "preferred_language": user.get("language")},
         "current_screen": view,
         "recent_conversation": [{"who": h["speaker"], "said": h["text"]} for h in history],
+        "last_reply": next((h["text"] for h in reversed(history) if h["speaker"] == "assistant"), None),
         "state": snapshot,
         "utterance": {"transcript": text, "digits_transcript": alternatives[0] if alternatives else None,
                       "detected_language": detected},
     }
+    t0 = time.time()
     plan = llm.ask("agent", system, json.dumps(payload, ensure_ascii=False, default=str), _schema(role), max_tokens=900)
+    _log.info("agent understand role=%s action=%s ms=%d", role, plan.get("action"), (time.time() - t0) * 1000)
+    ids = {a.get("id") for a in (snapshot.get("screen_actions") or [])}
+    if plan.get("action") == "ui_action" and plan.get("ui_action") not in ids:
+        plan["action"] = "clarify" if not plan.get("say") else "chitchat"
     if plan.get("action") not in ACTIONS[role]:
         raise llm.LLMError(f"unknown action {plan.get('action')}")
     for k in PLAN_KEYS:
@@ -248,7 +272,7 @@ def _speaks_hindi(text: str) -> bool:
 def _role_rules(role: str, text: str, snapshot: dict) -> dict:
     low = text.lower()
     lang = "hinglish" if _speaks_hindi(text) else "en"
-    school_action = SV.rules_action(role, text) if text.strip() else None
+    school_action = SV.rules_action(role, text, bool(snapshot.get("classroom_live"))) if text.strip() else None
     if school_action and not (role == "student" and snapshot.get("speech_task")):
         return _empty_plan(school_action, reply_language=lang)
     if role == "student":
@@ -256,6 +280,10 @@ def _role_rules(role: str, text: str, snapshot: dict) -> dict:
             return _empty_plan("clarify", reply_language=lang)
         if re.search(r"how am i doing|my progress|progress|kaisa chal|kitna seekh|mastery|प्रगति", low):
             return _empty_plan("progress", reply_language=lang)
+        if snapshot.get("lesson_active") and re.search(r"(phir se|dobara|again|properly|achhe se|picture|diagram|tasveer|kahani|story|visual|"
+                                                        r"draw|chitra|samajh nahi aa raha).*(samjha|explain|sikha|batao|dikhao|teach)|"
+                                                        r"(samjha|explain|teach|sikha)\w*.*(picture|diagram|story|kahani|properly|again|phir se|dobara|visual)", low):
+            return _empty_plan("explain", reply_language=lang)
         intent, arg = S._intent(text)
         mapping = {"topic": ("start_topic", {"concept": arg}), "context": ("example", {"context": arg}),
                    "lang_hi": ("set_language", {"language": "hinglish"}), "lang_en": ("set_language", {"language": "en"})}
@@ -323,11 +351,28 @@ SPEECH_REPORT_RE = re.compile(r"(pronunc|fluency|speaking|bolne|uchchar|उच�
                               r"(class|bachch|students|kaun).*(pronunc|fluency|speaking|bolte|uchchar|उच्चारण)", re.I)
 
 
+def _screen_match(text: str, actions: list[dict]) -> tuple[str, str] | None:
+    """Rules fallback for screen actions: the action whose label/keywords share the most words with the utterance."""
+    words = set(re.findall(r"[\w\u0900-\u097F]+", text.lower()))
+    best, score = None, 0.0
+    for a in actions or []:
+        keys = set(re.findall(r"[\w\u0900-\u097F]+", " ".join([a.get("label", ""), *a.get("keywords", [])]).lower())) - {"the", "a", "to", "ko", "karo"}
+        if not keys:
+            continue
+        sc = len(words & keys) / len(keys)
+        if sc > score:
+            best, score = a, sc
+    return (best["id"], text) if best and score >= 0.5 else None
+
+
 def _rules_plan(role: str, text: str, snapshot: dict) -> dict:
     """Without a model: the few generic intents first (yes/no to a pending question, speed), then each role's rules."""
     low = text.lower()
-    lang = "hinglish" if _speaks_hindi(text) else "en"
+    lang = "hinglish" if (_speaks_hindi(text) or LANG.detect(text) in ("hinglish", "hi")) else "en"   # phrasebook: Roman Hinglish
     words = len(text.split())
+    hit = _screen_match(text, snapshot.get("screen_actions"))
+    if hit and not snapshot.get("pending_confirmation"):
+        return _empty_plan("ui_action", ui_action=hit[0], ui_args=hit[1], reply_language=lang)
     if role != "student" and snapshot.get("pending_confirmation") and words <= 6:
         if NO_RE.search(text):
             return _empty_plan("cancel", reply_language=lang)
@@ -386,7 +431,7 @@ def _rules_plan(role: str, text: str, snapshot: dict) -> dict:
     if REPLY_RE.search(low):
         return _empty_plan("check_replies", reply_language=lang)
     if MSG_TEACHER_RE.search(low):
-        body = re.split(r"\b(?:ki|that|कि)\b", text, maxsplit=1)
+        body = re.split(r"(?<!\S)(?:ki|that|कि|के लिए कि)(?!\S)", text, maxsplit=1)
         kind, urgency = MSG.guess_kind(text)
         return _empty_plan("message_teacher", message=body[1].strip() if len(body) > 1 and len(body[1].split()) >= 2 else text,
                            message_kind=kind, urgency=urgency, reply_language=lang)
@@ -410,6 +455,7 @@ def understand(role: str, user: dict, text: str, alternatives: list[str], detect
         try:
             return _llm_plan(role, user, text, alternatives, detected, snapshot, history, view), "llm", None
         except Exception as e:                 # never lose a turn to a model hiccup
+            _log.warning("agent understand failed, using rules: %s", str(e)[:300])
             return _rules_plan(role, text, snapshot), "rules", str(e)[:200]
     return _rules_plan(role, text, snapshot), "rules", None
 
@@ -587,6 +633,13 @@ def _flavour_reply(db: DB, sid: str, reply: dict, p: dict | None, greeting: bool
     return {**reply, "voice": VP.public(p), "persona_id": p["id"]}
 
 
+def _ui(role: str, plan: dict, source: str, error: str | None) -> dict:
+    """Do something on the screen: the browser runs the registered action (press, open, switch, download, mode)."""
+    lang = plan.get("reply_language") or "en"
+    say = plan.get("say") or ("Theek hai." if _hi(lang) else "Okay.")
+    return _out(role, say, lang, plan, source, error, extra={"ui_action": {"id": plan.get("ui_action"), "args": plan.get("ui_args")}})
+
+
 def _school(db: DB, role: str, uid: str, text: str, plan: dict, source: str, error: str | None, child_id: str | None = None) -> dict:
     """Classroom-management actions (school layer); changes wait for a spoken yes through the pending flow."""
     lang = plan.get("reply_language") or "en"
@@ -600,6 +653,8 @@ def _student(db: DB, sid: str, text: str, alternatives: list[str], plan: dict, s
              features: dict | None = None) -> dict:
     a = plan["action"]
     lang_pref = plan.get("reply_language") or "en"
+    if a == "ui_action":
+        return _ui("student", plan, source, error)
     if a in SV.ACTIONS["student"]:
         return _school(db, "student", sid, text, plan, source, error)
     if a in ("slower", "faster"):
@@ -733,6 +788,8 @@ def _teacher(db: DB, uid: str, text: str, plan: dict, source: str, error: str | 
     hi = _hi(lang)
     llm_say = plan.get("say") if source == "llm" else None
     locked = llm_say and numbers_locked(llm_say, snap, text)
+    if a == "ui_action":
+        return _ui("teacher", plan, source, error)
     if a in SV.ACTIONS["teacher"]:
         return _school(db, "teacher", uid, text, plan, source, error)
     if a in ("confirm", "cancel"):
@@ -945,6 +1002,8 @@ def _parent(db: DB, parent_id: str, child_id: str | None, text: str, plan: dict,
         return _out("parent", _speed_say(new, a == "faster", lang), lang, plan, source, error)
     if a == "repeat":
         return _out("parent", _last_assistant(db, "parent", parent_id) or (HELP_HI if hi else HELP)["parent"], lang, plan, source, error)
+    if a == "ui_action":
+        return _ui("parent", plan, source, error)
     if a in SV.ACTIONS["parent"] and kids:
         return _school(db, "parent", parent_id, text, plan, source, error, child_id=child_id)
     if not kids:
@@ -1003,7 +1062,7 @@ def _parent(db: DB, parent_id: str, child_id: str | None, text: str, plan: dict,
 
 def handle(db: DB, role: str, user_id: str, text: str, *, alternatives: list[str] | None = None,
            detected_language: str | None = None, view: str | None = None, child_id: str | None = None,
-           features: dict | None = None) -> dict:
+           features: dict | None = None, screen_actions: list[dict] | None = None, page: dict | None = None) -> dict:
     """One spoken (or typed) turn from any user."""
     if role not in ACTIONS:
         raise ValueError(f"unknown role {role}")
@@ -1023,6 +1082,9 @@ def handle(db: DB, role: str, user_id: str, text: str, *, alternatives: list[str
             snap["school"] = SI.student_school_snapshot(db, user_id)
         except Exception:
             pass
+        snap["screen_actions"] = screen_actions or []
+        snap["page"] = page
+        _follow_language(db, user_id, text)
         task = db.get_kv(_speech_key(user_id))
         if task:
             snap["speech_task"] = {"kind": task["kind"], "text": task["text"]}
@@ -1042,6 +1104,11 @@ def handle(db: DB, role: str, user_id: str, text: str, *, alternatives: list[str
             snap["classes"] = [{"name": c["name"], "students": c["n_students"]} for c in SST.list_classes(db, user_id)][:10]
         except Exception:
             pass
+        snap["screen_actions"] = screen_actions or []
+        snap["page"] = page
+        live = db.get_kv(f"school:live:{user_id}")
+        if live:
+            snap["classroom_live"] = {"concept": live["concept_name"], "round": live["round"], "answers": len(live.get("answers", []))}
         if pend_state:
             snap["pending_confirmation"] = pend_state
         plan, source, err = understand(role, user, text, alternatives, detected_language, snap, history, view)
@@ -1055,6 +1122,7 @@ def handle(db: DB, role: str, user_id: str, text: str, *, alternatives: list[str
         if snap is not None:
             try:
                 snap["school"] = SI.student_school_snapshot(db, child_id)
+                snap["how_child_learns"] = _how_child_learns(db, child_id)
             except Exception:
                 pass
         state = {"child": snap, "other_children": [k["name"] for k in kids if k["id"] != child_id],
@@ -1064,12 +1132,44 @@ def handle(db: DB, role: str, user_id: str, text: str, *, alternatives: list[str
                                             for m in MSG.for_parent(db, user_id, child_id) if m["direction"] == "to_teacher"][:3]}
         if pend_state:
             state["pending_confirmation"] = pend_state
+        state["screen_actions"] = screen_actions or []
+        state["page"] = page
         plan, source, err = understand(role, user, text, alternatives, detected_language, state, history, view)
         out = _parent(db, user_id, child_id, text, plan, source, err, snap, kids, state)
         out.setdefault("child_id", child_id)
     users.log(db, role, user_id, "assistant", out["say"])
     out["speed"] = speed_of(db, role, user_id)
     return out
+
+
+def _how_child_learns(db: DB, sid: str) -> dict:
+    """For parents: how the child learns and thinks, in plain words, from Learning DNA and the learning signals."""
+    from ..guru import dna as DNA
+
+    d = DNA.compute(db, sid)
+    summ = SI.summary(db, sid)
+    tend = [t["label"].lower() for t in d["error_tendencies"] if t["count"] >= 2][:2]
+    return {"summary": summ["text"], "learns_best_from": d["reasoning_style"]["inferred_label"],
+            "what_helped": [f"{r['label']}: {r['successes']} of {r['trials']} next questions right" for r in d["learning_response"] if r["trials"]][:3],
+            "thinking_patterns": tend, "confidence": d["calibration"]["label"], "understands": summ["strong"][:3],
+            "gets_stuck_on": summ["struggling"][:3], "insights": d["insights"]}
+
+
+def _follow_language(db: DB, sid: str, text: str) -> None:
+    """Students: Guru answers in the language they just used (English, Hinglish, Hindi, Tamil, Bengali, Telugu)."""
+    code = LANG.detect(text)
+    if not code or len(text.split()) < 3:
+        return
+    from ..guru import lingua
+
+    s = db.get_kv(S._key(sid)) or {}
+    if not s.get("concept"):
+        return
+    want_engine = lingua.engine_lang(code)
+    want_display = code if code in ("ta", "bn", "te") else None
+    if s.get("lang") != want_engine or s.get("display_lang") != want_display:
+        s["lang"], s["display_lang"] = want_engine, want_display
+        db.set_kv(S._key(sid), s)
 
 
 CONTINUE_RE = re.compile(r"^\W*(ok(ay)?|haan|achha|accha|theek hai|thik hai)?[\s,]*(continue|carry on|go on|keep going|aage (bolo|batao|chalo)|"

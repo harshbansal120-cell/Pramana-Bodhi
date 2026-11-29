@@ -9,6 +9,9 @@ const STATE_LABEL = {
   speaking: 'Speaking: say “stop” or “ruko” to interrupt',
 }
 
+const SPEECH_LANGS = [['hinglish', 'Hinglish'], ['hi', 'हिन्दी'], ['en', 'English'], ['mr', 'मराठी'], ['bn', 'বাংলা'], ['ta', 'தமிழ்'],
+  ['te', 'తెలుగు'], ['kn', 'ಕನ್ನಡ'], ['ml', 'മലയാളം'], ['gu', 'ગુજરાતી'], ['pa', 'ਪੰਜਾਬੀ'], ['or', 'ଓଡ଼ିଆ']]
+
 export default function VoiceDock({ agent, placeholder, compact }) {
   const [text, setText] = useState('')
   const submit = () => { if (text.trim()) { agent.send(text); setText('') } }
@@ -56,12 +59,9 @@ export default function VoiceDock({ agent, placeholder, compact }) {
       <div className="dock-opts">
         {cap && <button className="ghost small" onClick={agent.cancelCapture}>Stop recording</button>}
         <label className="check-row"><input type="checkbox" checked={agent.voiceOut} onChange={(e) => agent.setVoiceOut(e.target.checked)} /> Speak replies</label>
-        {!agent.gnani && (
-          <select value={agent.browserLang} onChange={(e) => agent.setBrowserLang(e.target.value)} title="Browser recogniser language">
-            <option value="hi-IN">Hindi / Hinglish</option>
-            <option value="en-IN">English (India)</option>
-          </select>
-        )}
+        <select value={agent.speechLang} onChange={(e) => agent.setSpeechLang(e.target.value)} title="Language Guru listens for and speaks (it also follows what you speak)">
+          {SPEECH_LANGS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+        </select>
         {agent.state === 'speaking' && <button className="ghost small" onClick={agent.stopSpeaking}>Stop voice</button>}
       </div>
     </div>

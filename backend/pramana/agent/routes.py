@@ -54,7 +54,8 @@ def _guard(fn, *a, **kw):
 @router.get("/status")
 def status():
     return {"brain": {"spec": llm.spec_for("agent"), "ready": llm.available("agent"), "last_error": llm.LAST_ERROR.get("agent")},
-            "voice": live.provider(), "live": {"ready": live.provider() == "live", "model": config.GEMINI_LIVE_MODEL},
+            "voice": live.provider(), "fallback": live.fallback(),
+            "live": {"ready": live.provider() == "live", "available": live.available(), "model": config.GEMINI_LIVE_MODEL},
             "gnani": {"ready": gnani.available() and live.provider() == "gnani", "configured": gnani.available(), "streaming": gnani.available() and config.GNANI_STREAMING, "stt_model": config.GNANI_STT_MODEL, "tts_model": config.GNANI_TTS_MODEL,
                       "voice": config.GNANI_TTS_VOICE}}
 

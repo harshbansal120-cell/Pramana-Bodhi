@@ -210,6 +210,25 @@ async def ivr_twilio(request: Request):
     return Response(ivr.twiml(s, str(request.url)), media_type="application/xml")
 
 
+@router.post("/api/ivr/parent/sim")
+def ivr_parent_sim(body: SimIn):
+    """The parents' phone line as JSON, for the in-app phone simulator."""
+    from . import ivr_parent
+
+    call = body.call_id or f"psim-{uuid.uuid4().hex[:8]}"
+    return {"call_id": call, **ivr_parent.step(db, call, body.digits, body.speech, body.caller)}
+
+
+@router.post("/api/ivr/parent/twilio")
+async def ivr_parent_twilio(request: Request):
+    """Telephony webhook for the parents' line (Twilio-compatible TwiML)."""
+    from . import ivr_parent
+
+    form = await request.form()
+    s = ivr_parent.step(db, str(form.get("CallSid") or uuid.uuid4().hex), form.get("Digits"), form.get("SpeechResult"), form.get("From"))
+    return Response(ivr.twiml(s, str(request.url)), media_type="application/xml")
+
+
 @router.get("/api/ivr/codes/{class_id}")
 def ivr_codes(class_id: str):
     _g(store.get_class, db, class_id)

@@ -24,7 +24,7 @@ CREATE TABLE IF NOT EXISTS family_messages(
   reply_to INTEGER);
 CREATE INDEX IF NOT EXISTS family_messages_s ON family_messages(student_id, id);
 """
-KINDS = ("complaint", "feedback", "concern", "question", "praise", "information")
+KINDS = ("complaint", "feedback", "concern", "question", "praise", "information", "meeting", "absence")
 URGENCY = ("normal", "urgent")
 
 
@@ -38,6 +38,8 @@ def guess_kind(text: str) -> tuple[str, str]:
     low = text.lower()
     urgent = "urgent" if re.search(r"urgent|turant|jaldi|emergency|bully|maar|ghayal|hurt|injur|bimaar|hospital|"
                                    r"ज़रूरी|जरूरी|तुरंत|मार", low) else "normal"
+    if re.search(r"(meet|meeting|milna|mulaqat|mulaakat|ptm|parent.?teacher meeting)|मिलना|मुलाकात", low):
+        return "meeting", urgent
     for kind, pat in (("complaint", r"complain|shikayat|problem|galat|pareshan|bully|maar|शिकायत|परेशान"),
                       ("praise", r"thank|dhanyavad|shukriya|bahut accha|khush|happy|धन्यवाद|शुक्रिया"),
                       ("question", r"\?|kya |kab |kaise |kyun |when |how |why |what |क्या |कब |कैसे "),

@@ -395,3 +395,19 @@ button.link:hover { color: var(--bad); }
 .signin-langs .chip { border: 1px solid var(--line, #3a3f4b); background: transparent; color: inherit; cursor: pointer; font-size: 13px; padding: 4px 10px; }
 .signin-langs .chip.on { background: var(--accent, #6c8cff); border-color: var(--accent, #6c8cff); color: #fff; }
 .dock-warn { color: var(--bad, #e5675a); }
+
+.style-card .chip { border: 1px solid var(--line, #3a3f4b); background: transparent; color: inherit; cursor: pointer; font-size: 13px; padding: 4px 10px; }
+.style-card .chip.on { background: var(--accent, #6c8cff); border-color: var(--accent, #6c8cff); color: #fff; }
+
+/* Parent Portal */
+.parent-portal .pp-head { align-items: flex-start; gap: 10px; }
+.parent-portal .listen { white-space: nowrap; }
+.parent-portal .stat.as-link { cursor: pointer; text-align: left; border: 1px solid var(--line, #3a3f4b); background: transparent; color: inherit; }
+.parent-portal .pp-weeks { display: flex; align-items: flex-end; gap: 4px; height: 70px; margin: 8px 0; }
+.parent-portal .pp-weeks > div { flex: 1; background: var(--accent, #6c8cff); border-radius: 3px 3px 0 0; opacity: .8; min-height: 2px; }
+.parent-portal .pp-days { display: flex; flex-wrap: wrap; gap: 4px; margin: 8px 0; }
+.parent-portal .chip { border: 1px solid var(--line, #3a3f4b); background: transparent; color: inherit; cursor: pointer; font-size: 12.5px; padding: 3px 9px; }
+.parent-portal .chip.on { background: var(--accent, #6c8cff); border-color: var(--accent, #6c8cff); color: #fff; }
+.parent-portal .pp-home p { margin: 6px 0; }
+.parent-portal textarea { width: 100%; margin: 8px 0; }
+.parent-portal .warn-text { color: #d9a43b; }

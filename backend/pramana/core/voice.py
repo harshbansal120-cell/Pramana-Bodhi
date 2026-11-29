@@ -38,6 +38,12 @@ PROMPT = {
 - student_evidence: asks what is actually known (with evidence) about one student; set student.""",
     "parent": """- weekly_summary: asks what the child learned this week, what is going well, where to help, or what to practise at home.""",
 }
+from . import family_voice as FV     # Parent Portal commands   # noqa: E402
+
+ACTIONS["parent"] = (*ACTIONS["parent"], *FV.ACTIONS)
+ACTIONS["teacher"] = (*ACTIONS["teacher"], *FV.TEACHER_ACTIONS)
+PROMPT["parent"] = PROMPT["parent"] + "\n" + FV.PROMPT
+PROMPT["teacher"] = PROMPT["teacher"] + "\n" + FV.PROMPT_TEACHER
 
 JOURNEY_RE = re.compile(r"\b(my journey|learning journey|what have i (mastered|learned)|kya kya seekh|next goal|agla goal|mistakes i no longer)\b", re.I)
 MIXED_RE = re.compile(r"\b(mix(ed)?|mila(kar|ke)|revision|dohra(na|o)|revise)\b.*\b(practice|sawal|sawaal|questions?|karo|karna)?", re.I)
@@ -65,8 +71,8 @@ def rules_action(role: str, text: str) -> str | None:
             if r.search(text):
                 return a
     elif role == "parent" and WEEKLY_P_RE.search(text):
-        return "weekly_summary"
-    return None
+        return FV.rules_action(role, text) if FV.HOME_RE.search(text) else "weekly_summary"
+    return FV.rules_action(role, text)
 
 
 def _concept(text: str) -> str | None:
@@ -81,6 +87,8 @@ def _class(db: DB, uid: str, text: str) -> dict | None:
 
 def handle(db: DB, role: str, uid: str, action: str, text: str, lang: str, child_id: str | None = None) -> dict:
     hi = lang != "en"
+    if action in FV.ACTIONS or action in FV.TEACHER_ACTIONS:
+        return FV.handle(db, role, uid, action, text, lang, child_id)
     if action == "my_journey":
         j = motivation.journey(db, uid)
         parts = []
@@ -177,6 +185,9 @@ def handle(db: DB, role: str, uid: str, action: str, text: str, lang: str, child
 
 
 def confirm(db: DB, uid: str, p: dict, hi: bool) -> dict | None:
+    fam = FV.confirm(db, uid, p, hi)
+    if fam:
+        return fam
     if p["kind"] == "school:parent_drafts":
         r = copilot.send_drafts(db, p["drafts"], uid)
         return {"say": f"{r['sent']} parents ko bhej diya." if hi else f"Sent to {r['sent']} parents.", "data": {"sent": True}}

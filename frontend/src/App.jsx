@@ -17,6 +17,7 @@ import Modes, { currentDevice } from './pages/Modes.jsx'
 import { offlineRoster } from './offline/store.js'
 import Teacher from './pages/Teacher.jsx'
 import Parent from './pages/Parent.jsx'
+import { PARENT_PAGES, ParentArea } from './pages/ParentPortal.jsx'
 import VoiceHome from './pages/VoiceHome.jsx'
 import VoiceStudio from './pages/VoiceStudio.jsx'
 import Speaking from './pages/Speaking.jsx'
@@ -35,7 +36,11 @@ const NAV = {
     ['teacher', 'Teacher Studio', 'Misconceptions, gaps, practice'], ['classmode', 'Classroom mode', 'One screen for the whole class'],
     ['modes', 'Low-resource modes', 'Shared, offline, phone'],
     ['library', 'Library', 'Sources and ingestion'], ['evaluation', 'Evaluation', 'Measured results']],
-  parent: [['home', 'Assistant', 'Ask about your child'], ['report', 'Child report', 'Progress in plain words']],
+  parent: [['overview', 'Overview', 'How is my child doing?'], ['home', 'Ask Pramāṇa', 'Ask about your child by voice'],
+    ['pjourney', 'Learning journey', 'What they learn, where they struggle'], ['attendance', 'Attendance & homework', 'School days, homework, tests'],
+    ['homelearn', 'Home learning', 'Activities with things at home'], ['messages', 'Teacher communication', 'Messages, meetings, announcements'],
+    ['achievements', 'Achievements', 'Milestones and improvement'], ['report', 'Child report', 'Progress in plain words'],
+    ['settings', 'Profile & settings', 'Language, phone line, children']],
 }
 const ROLE_INFO = {
   student: ['Student', 'Learn maths by talking to Guru', '🎒'],
@@ -47,10 +52,17 @@ const VIEW_PAGE = {
   student: { lesson: 'guru', lab: 'lab', today: 'today', modes: 'modes', journey: 'journey', mastery: 'dashboard', practice: 'practice', tutor: 'tutor', speaking: 'speaking' },
   teacher: { home: 'home', classroom: 'classroom', classmode: 'classmode', modes: 'modes', copilot: 'copilot', voices: 'voices', studio: 'teacher', heatmap: 'teacher', misconceptions: 'teacher', practice: 'teacher', student: 'teacher',
     library: 'library', evaluation: 'evaluation' },
-  parent: { home: 'home', report: 'report' },
+  parent: { home: 'home', report: 'report', overview: 'overview', briefing: 'overview', journey: 'pjourney', attendance: 'attendance',
+    home_learning: 'homelearn', messages: 'messages', achievements: 'achievements', settings: 'settings', link: 'overview' },
 }
 const PAGE_VIEW = { guru: 'lesson', lab: 'lab', today: 'today', classroom: 'classroom', classmode: 'classmode', modes: 'modes', journey: 'journey', copilot: 'copilot', dashboard: 'mastery', practice: 'practice', tutor: 'tutor', home: 'home', teacher: 'studio',
-  library: 'library', evaluation: 'evaluation', report: 'report', speaking: 'speaking', voices: 'voices' }
+  library: 'library', evaluation: 'evaluation', report: 'report', speaking: 'speaking', voices: 'voices',
+  overview: 'overview', pjourney: 'journey', attendance: 'attendance', homelearn: 'home_learning', messages: 'messages', achievements: 'achievements', settings: 'settings' }
+
+// Every language Gnani (Prisma STT, Timbre TTS) speaks; Guru replies in it and listens for it
+export const LANG_OPTIONS = [['hinglish', 'Hinglish (Hindi + English)'], ['hi', 'हिन्दी Hindi'], ['en', 'English'], ['mr', 'मराठी Marathi'],
+  ['bn', 'বাংলা Bengali'], ['ta', 'தமிழ் Tamil'], ['te', 'తెలుగు Telugu'], ['kn', 'ಕನ್ನಡ Kannada'], ['ml', 'മലയാളം Malayalam'],
+  ['gu', 'ગુજરાતી Gujarati'], ['pa', 'ਪੰਜਾਬੀ Punjabi'], ['or', 'ଓଡ଼ିଆ Odia']]
 
 function StudentForm({ onDone, onCancel, existing }) {
   const [form, setForm] = useState(existing || { name: '', level: 'beginner', language: 'hinglish', exam_date: '' })
@@ -76,7 +88,7 @@ function StudentForm({ onDone, onCancel, existing }) {
         </label>
         <label>Guru usually speaks
           <select value={form.language} onChange={set('language')}>
-            <option value="hinglish">Hinglish</option><option value="en">English</option><option value="hi">Hindi</option>
+            {LANG_OPTIONS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
           </select>
         </label>
         <label>Exam date (optional)<input type="date" value={form.exam_date || ''} onChange={set('exam_date')} /></label>
@@ -108,7 +120,7 @@ function AdultForm({ role, existing, onDone, onCancel }) {
         <label>Name<input value={name} onChange={(e) => setName(e.target.value)} autoFocus /></label>
         <label>Reply to me in
           <select value={language} onChange={(e) => setLanguage(e.target.value)}>
-            <option value="hinglish">Hinglish</option><option value="en">English</option><option value="hi">Hindi</option>
+            {LANG_OPTIONS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
           </select>
         </label>
         {role === 'parent' && (
@@ -188,6 +200,12 @@ function VoiceSignIn({ onPick }) {
     if (status?.voice === 'live') {
       try { await runLive(); setBusy(false); return } catch (e) { setErr(`Gemini Live unavailable, using ${gnani ? 'Gnani' : 'browser'} voice.`) }
     }
+    // Gnani is primary; if it fails during sign-in, Gemini Live (the fallback) carries the conversation
+    const viaLiveFallback = async (e) => {
+      if (!status?.live?.available) return false
+      setErr(`Gnani unavailable (${String(e?.message || e).slice(0, 60)}); using Gemini Live.`)
+      try { await runLive(); return true } catch { return false }
+    }
     let state = null
     try {
       let res = await api.post('/api/agent/identify', { text: '', state, lang })
@@ -205,7 +223,7 @@ function VoiceSignIn({ onPick }) {
         if (heard.text) setLines((l) => [...l, { who: 'user', text: heard.text }])
         res = await api.post('/api/agent/identify', { text: heard.text || '', state, lang: res.lang || lang })
       }
-    } catch (e) { setErr(e.message) }
+    } catch (e) { if (!(gnani && await viaLiveFallback(e))) setErr(e.message) }
     setBusy(false)
   }
   return (
@@ -338,7 +356,7 @@ export default function App() {
     setFocus({ ...nav, data: res?.data, n: Date.now() })
   }, [role])
   const onData = useCallback((data) => {
-    if (data?.voices_changed || data?.sent || data?.messages || data?.school_changed) setRefreshKey((k) => k + 1)
+    if (data?.voices_changed || data?.sent || data?.messages || data?.school_changed || data?.linked) setRefreshKey((k) => k + 1)
     if (data?.demo_job) {
       const poll = async () => {
         const j = await api.get(`/api/guru/teacher/jobs/${data.demo_job}`)
@@ -462,6 +480,8 @@ export default function App() {
           {page === 'library' && <Library {...ctx} />}
           {page === 'evaluation' && <Evaluation />}
           {page === 'report' && <Parent user={user} childId={childId} setChildId={setChildId} />}
+          {role === 'parent' && PARENT_PAGES.includes(page) && <ParentArea page={page} user={user} childId={childId} setChildId={setChildId} agent={agent}
+            setPage={setPage} refreshKey={refreshKey} onEditProfile={() => setEditing(true)} />}
         </div>
         <VoiceDock agent={agent} compact={['lab', 'classroom', 'modes', 'journey', 'copilot'].includes(page) || !['guru', 'today', 'home', 'speaking', 'voices'].includes(page)}
           placeholder={role === 'student' ? "…or type, e.g. 'I think 3/9 because 1 plus 2 is 3'" : role === 'teacher'

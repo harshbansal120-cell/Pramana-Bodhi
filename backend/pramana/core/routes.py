@@ -261,3 +261,23 @@ def parent_weekly(pid: str, sid: str):
         raise HTTPException(403, "you can only see your own child's learning")
     p = users.get(db, "parent", pid) or {}
     return parent.weekly(db, sid, "en" if p.get("language") == "en" else "hinglish")
+
+
+# --------------------------------------------------------------------------- how Guru talks with this student
+
+class StyleIn(BaseModel):
+    mode: str | None = None          # "casual" | "formal" | None (automatic: follow how they talk)
+
+
+@router.get("/students/{student_id}/style")
+def talking_style(student_id: str):
+    from ..guru import style as STY
+
+    return STY.summary(STY.get(db, student_id))
+
+
+@router.post("/students/{student_id}/style")
+def set_talking_style(student_id: str, body: StyleIn):
+    from ..guru import style as STY
+
+    return STY.summary(STY.set_override(db, student_id, body.mode))

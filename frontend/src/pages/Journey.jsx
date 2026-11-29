@@ -57,7 +57,10 @@ export default function Journey({ student, agent, refreshKey }) {
   const [cur, setCur] = useState([])
   const [level, setLevel] = useState({ concept: 'm-pct', grade: 5, card: null })
   const [check, setCheck] = useState(null)
+  const [style, setStyle] = useState(null)
   const sid = student.id
+  useEffect(() => { api.get(`/api/core/students/${sid}/style`).then(setStyle).catch(() => {}) }, [sid, refreshKey])
+  const chooseStyle = async (mode) => setStyle(await api.post(`/api/core/students/${sid}/style`, { mode }))
   const speak = (t) => agent?.speak?.({ say: t, lang: student.language === 'en' ? 'en' : 'hinglish' })
   const load = useCallback(() => {
     api.get(`/api/core/students/${sid}/state`).then(setSt)
@@ -91,6 +94,20 @@ export default function Journey({ student, agent, refreshKey }) {
         <div className="stat"><b>{j.mistakes_no_longer_made.length}</b><small>mistakes I no longer make</small></div>
         <div className="stat"><b>{j.to_revise.length}</b><small>to revise soon</small></div>
       </div>
+      {style && (
+        <div className="card style-card">
+          <h3>How Guru talks with me <small className="muted">learned from the way I talk{style.observed ? ` (${style.observed} things I said)` : ''}</small></h3>
+          <p className="small">{{ casual: 'Like a friend: relaxed, “tum”, my own words now and then.', friendly: 'Warm and friendly, simple words.',
+            polite: 'Polite and warm (“aap”), because that is how I talk.', formal: 'Formal and respectful.' }[style.register]}
+            {style.fillers?.length > 0 && <> Uses my words: {style.fillers.map((f) => `“${f}”`).join(', ')}.</>}
+            {style.energy === 'excited' && ' Celebrates with energy.'}{style.short && ' Keeps it short.'}</p>
+          <div className="row wrap">
+            {[[null, 'Follow how I talk'], ['casual', 'Like a friend'], ['formal', 'Formal']].map(([m, l]) => (
+              <button key={l} className={`chip ${(style.override || null) === m ? 'on' : ''}`} onClick={() => chooseStyle(m)}>{l}</button>))}
+          </div>
+          <small className="muted">Or just say: “dost ki tarah baat karo”, “formal raho”, “jaise pehle baat karo”.</small>
+        </div>
+      )}
       <div className="card next-goal"><small>My next goal</small><h3>{j.next_goal.name}</h3><p className="muted small">Because {j.next_goal.why}.</p></div>
 
       <div className="grid two">

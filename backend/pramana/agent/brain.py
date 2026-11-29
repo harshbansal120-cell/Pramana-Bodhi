@@ -33,6 +33,7 @@ from ..voice import persona as VP
 from ..voice.verbalize import verbalize
 from ..school import insight as SI, voice as SV
 from . import intents as INT
+from ..guru import style as STY
 from . import lang as LANG
 from . import messages as MSG
 from . import tools, users
@@ -58,7 +59,7 @@ for _r, _extra in SV.ACTIONS.items():          # classroom management actions (s
 VIEWS = {
     "student": ("lesson", "mastery", "practice", "tutor", "speaking", "lab", "today", "modes", "journey"),
     "teacher": ("home", "studio", "heatmap", "misconceptions", "practice", "student", "library", "evaluation", "voices", "classroom", "classmode", "modes", "copilot"),
-    "parent": ("home", "report"),
+    "parent": ("home", "report", "overview", "journey", "attendance", "home_learning", "messages", "achievements", "briefing", "link", "settings"),
 }
 VOICE_OPS = ("use_for_subject", "delete_voice", "speak_slower", "speak_faster")
 PENDING_TTL = 600            # a "shall I send it?" waits 10 minutes for an answer
@@ -108,6 +109,7 @@ numbers as digits. Leave `say` null when the action does not need it. Use null f
 
 ROLE_PROMPTS = {
     "student": """The speaker is a STUDENT in a Socratic lesson: Guru asks questions instead of giving answers.
+Guru is the student's friend, not a strict teacher: any `say` you write follows state.talking_style (their own register and friendly words, warm, never stern), while numbers and maths stay exact.
 Actions:
 - answer: any attempt at Guru's open question or reply to Guru's follow-up (a number, working, "I think...", yes/no \
 to a check question, "the first one"). If a number is said during a lesson, it is almost always this. Copy the attempt \
@@ -1015,6 +1017,15 @@ def _parent(db: DB, parent_id: str, child_id: str | None, text: str, plan: dict,
     a = plan["action"]
     lang = plan.get("reply_language") or "en"
     hi = _hi(lang)
+    from ..core import family_voice as FV
+    if a == "cancel":
+        FV.cancel_compose(db, parent_id)
+    elif kids and child_id and FV.composing(db, parent_id) and a not in (
+            "confirm", "navigate", "ui_action", "help", "repeat", "slower", "faster", "switch_child", "link_child", "talk_to_teacher"):
+        r = FV.compose(db, parent_id, child_id, text, lang)        # "teacher se baat karni hai" -> this is the message
+        if r:
+            set_pending(db, "parent", parent_id, r["pending"])
+            return _out("parent", r["say"], lang, plan, source, error, navigate=r.get("navigate"))
     if a in ("confirm", "cancel"):
         out = _confirm(db, "parent", parent_id, plan, source, error, a == "confirm")
         if out:
@@ -1030,10 +1041,11 @@ def _parent(db: DB, parent_id: str, child_id: str | None, text: str, plan: dict,
         return _ui("parent", plan, source, error)
     if a in SV.ACTIONS["parent"] and kids:
         return _school(db, "parent", parent_id, text, plan, source, error, child_id=child_id)
-    if not kids:
-        say = ("Aapke account se abhi koi bachcha juda nahi hai. Bachche ka naam boliye, main jod dungi." if hi
-               else "No child is linked to your account yet. Tell me your child's name and I'll link them.")
-        return _out("parent", say, lang, plan, source, error)
+    if not kids or a == "link_child":
+        # guided linking first: the child's name and 4-digit school code link at once, a name alone asks the teacher
+        r = FV.handle(db, "parent", parent_id, "link_child", text, lang, None)
+        return _out("parent", r["say"], lang, plan, source, error, navigate=r.get("navigate"), data=r.get("data"),
+                    extra={"child_id": r["data"]["linked"]["id"]} if r.get("data", {}).get("linked") else None)
     if a == "switch_child":
         kid = tools.find_student(db, plan.get("student") or text, kids)
         if kid:
@@ -1085,9 +1097,41 @@ def _parent(db: DB, parent_id: str, child_id: str | None, text: str, plan: dict,
 # ---- one turn
 
 def handle(db: DB, role: str, user_id: str, text: str, **kw) -> dict:
-    """One spoken (or typed) turn from any user, answered in the language they used."""
+    """One spoken (or typed) turn from any user, answered in the language they used (and, for students, in the way
+    they talk: see guru/style.py)."""
+    if role == "student":
+        mode = STY.command(text or "")
+        if mode:                                            # "dost ki tarah baat karo" / "formal raho" / "jaise pehle"
+            STY.set_override(db, user_id, None if mode == "auto" else mode)
+            user = users.get(db, role, user_id) or {}
+            lang = LANG.reply_code(LANG.detect(text), "en" if user.get("language") == "en" else "hinglish")
+            lang = lang if lang in ("en", "hinglish") else "hinglish"
+            say = STY.confirm_say(mode, lang)
+            users.log(db, role, user_id, "user", text)
+            out = _out(role, say, lang, _empty_plan("chitchat", reply_language=lang), "rules", None,
+                       data={"talking_style": STY.summary(STY.get(db, user_id))})
+            return localize(db, role, user_id, text, out)
+        try:
+            STY.observe(db, user_id, text)
+        except Exception:                                   # style is a nicety; never let it break a turn
+            _log.exception("style observe failed")
     out = _handle(db, role, user_id, text, **kw)
+    if role == "student" and out.get("say"):
+        out = restyle(db, user_id, out)
     return localize(db, role, user_id, text, out)
+
+
+def restyle(db: DB, student_id: str, out: dict) -> dict:
+    """Say the reply the way this student talks (register, praise words, a friendly word of theirs now and then)."""
+    try:
+        s = STY.summary(STY.get(db, student_id))
+        new = STY.apply(out["say"], s, out.get("lang") or "en", seed=f"{student_id}:{int(time.time() // 30)}")
+        if new != out["say"]:
+            out = {**out, "say": new, "speak": verbalize(new, out.get("lang") or "en")}
+        out["talking_style"] = s["register"]
+    except Exception:
+        _log.exception("restyle failed")
+    return out
 
 
 def localize(db: DB, role: str, user_id: str, text: str, out: dict) -> dict:
@@ -1152,6 +1196,10 @@ def _handle(db: DB, role: str, user_id: str, text: str, *, alternatives: list[st
             pass
         snap["screen_actions"] = screen_actions or []
         snap["page"] = page
+        try:
+            snap["talking_style"] = STY.describe(STY.summary(STY.get(db, user_id)))
+        except Exception:
+            pass
         _follow_language(db, user_id, text)
         task = db.get_kv(_speech_key(user_id))
         if task:
@@ -1176,6 +1224,10 @@ def _handle(db: DB, role: str, user_id: str, text: str, *, alternatives: list[st
             pass
         snap["screen_actions"] = screen_actions or []
         snap["page"] = page
+        try:
+            snap["talking_style"] = STY.describe(STY.summary(STY.get(db, user_id)))
+        except Exception:
+            pass
         live = db.get_kv(f"school:live:{user_id}")
         if live:
             snap["classroom_live"] = {"concept": live["concept_name"], "round": live["round"], "answers": len(live.get("answers", []))}
@@ -1314,4 +1366,6 @@ def greet(db: DB, role: str, user_id: str) -> dict:
     lang = "hinglish" if hi else "en"
     out = {"role": role, "say": say, "speak": verbalize(say, lang), "lang": lang, "navigate": None, "data": None,
            "understood": None, "speed": speed_of(db, role, user_id), **extra}
+    if role == "student":
+        out = restyle(db, user_id, out)                     # greet them the way they talk
     return localize(db, role, user_id, "", out)           # greet in the person's own language

@@ -121,7 +121,9 @@ function StudentDetail({ id, onClose }) {
   const [d, setD] = useState(null)
   const [ins, setIns] = useState(null)
   const [why, setWhy] = useState(null)
+  const [prof, setProf] = useState(null)
   useEffect(() => {
+    api.get(`/api/school/students/${id}/profile`).then(setProf).catch(() => {})
     api.get(`/api/guru/teacher/students/${id}`).then(setD)
     api.get(`/api/guru/teacher/students/${id}/insight`).then(setIns).catch(() => {})
   }, [id])
@@ -130,6 +132,25 @@ function StudentDetail({ id, onClose }) {
     <div className="modal-backdrop" onClick={onClose}>
       <div className="modal wide" onClick={(e) => e.stopPropagation()}>
         <div className="row"><h2 className="grow">{d.student.name}</h2><button className="ghost small" onClick={onClose}>Close</button></div>
+        {prof && (
+          <>
+            <p className="note info">{prof.text}</p>
+            <div className="row wrap small">
+              <span className="tag">study this week: {prof.study_time.minutes} min</span>
+              {prof.attendance.rate != null && <span className="tag">attendance {Math.round(prof.attendance.rate * 100)}%</span>}
+              <span className="tag">support: {prof.risk.level}</span>
+              <span className="tag">{prof.homework.filter((h) => h.overdue).length} overdue</span>
+            </div>
+            {prof.risk.reasons.length > 0 && <ul className="small">{prof.risk.reasons.map((r, i) => <li key={i}>{r}</li>)}</ul>}
+            <h4>Learning signals by topic</h4>
+            <table className="table"><thead><tr><th>Topic</th><th>Accuracy</th><th>Procedure</th><th>Concept</th><th>Retention</th><th>Resp. time</th><th>Hints</th></tr></thead>
+              <tbody>{prof.signals.map((x) => (
+                <tr key={x.concept_id}><td>{x.name}{x.repeated_mistakes.length > 0 && <><br /><small className="bad-text">{x.repeated_mistakes[0]}</small></>}</td>
+                  {[x.accuracy, x.procedural, x.conceptual, x.retention].map((v, i) => <td key={i}>{v == null ? '—' : `${Math.round(v * 100)}%`}</td>)}
+                  <td>{x.response_time_s == null ? '—' : `${x.response_time_s}s`}</td><td>{x.hint_dependency == null ? '—' : `${Math.round(x.hint_dependency * 100)}%`}</td></tr>
+              ))}</tbody></table>
+          </>
+        )}
         {ins && (
           <>
             <h4>Learning DNA</h4>

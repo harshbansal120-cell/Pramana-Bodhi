@@ -1,0 +1,285 @@
+import React, { useCallback, useEffect, useState } from 'react'
+import { api, pct } from '../api.js'
+
+// Classroom management: classes and sections, rosters (bulk onboarding), attendance, learning content, homework and
+// quizzes (draft -> review -> publish -> submissions -> grading), exams, and the intervention list. Everything here can
+// also be done by voice ("Create Class 8 Maths section B and add these students", "Diya absent hai", "Give homework on
+// percentages due Friday", "Which students need intervention?").
+
+const KINDS = ['notes', 'textbook', 'slides', 'video', 'audio', 'homework', 'worksheet', 'question_bank']
+const fmtDate = (t) => (t ? new Date(t * 1000).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' }) : '—')
+
+function Trend({ points }) {
+  const pts = points.filter((p) => p.accuracy != null)
+  if (pts.length < 2) return <p className="muted small">Progress over time appears after a couple of weeks of activity.</p>
+  const w = 360, h = 70
+  const x = (i) => 6 + (i / (points.length - 1)) * (w - 12)
+  const y = (v) => h - 6 - v * (h - 12)
+  return (
+    <svg viewBox={`0 0 ${w} ${h}`} className="trend" role="img" aria-label="Class accuracy per week">
+      <polyline fill="none" points={points.map((p, i) => (p.accuracy == null ? null : `${x(i)},${y(p.accuracy)}`)).filter(Boolean).join(' ')} />
+      <text x={6} y={12}>{pct(pts[0].accuracy)}</text><text x={w - 6} y={12} textAnchor="end">{pct(pts.at(-1).accuracy)}</text>
+    </svg>
+  )
+}
+
+function AssignmentEditor({ id, onClose, onChanged }) {
+  const [a, setA] = useState(null)
+  const [sub, setSub] = useState('')
+  const load = useCallback(() => api.get(`/api/school/assignments/${id}`).then(setA), [id])
+  useEffect(() => { load() }, [load])
+  if (!a) return null
+  const remove = async (i) => { await api.patch(`/api/school/assignments/${id}`, { remove: [i] }); load() }
+  const addSub = async () => { if (sub.trim()) { await api.patch(`/api/school/assignments/${id}`, { add_subjective: [{ prompt: sub }] }); setSub(''); load() } }
+  const publish = async () => { await api.post(`/api/school/assignments/${id}/publish`); load(); onChanged() }
+  const grade = async (sid, idx, score) => { await api.post(`/api/school/assignments/${id}/review/${sid}`, { scores: { [idx]: score } }); load(); onChanged() }
+  return (
+    <div className="modal-backdrop" onClick={onClose}>
+      <div className="modal wide" onClick={(e) => e.stopPropagation()}>
+        <div className="row"><h2 className="grow">{a.title}</h2><span className="tag">{a.status}</span><button className="ghost small" onClick={onClose}>Close</button></div>
+        <p className="muted small">{a.class_name} · due {fmtDate(a.due)} · {a.concepts.join(', ')}</p>
+        <ol className="t-items">
+          {a.items.map((it, i) => (
+            <li key={i}>
+              <div className="row"><span className="grow">{it.text}</span>{a.status === 'draft' && <button className="ghost small" onClick={() => remove(i)}>Remove</button>}</div>
+              {it.options?.length > 0 && <small className="muted">{it.options.map((o, k) => `${'ABCD'[k]}. ${o}`).join('  ')}</small>}
+              {it.answer && <small className="muted"> Answer {it.answer}{it.solution ? ` · ${it.solution}` : ''}</small>}
+              {it.type === 'subjective' && <small className="muted"> Written answer · reviewed by you</small>}
+              {it.catches?.length > 0 && <><br /><small>Catches: {it.catches.join('; ')}</small></>}
+            </li>
+          ))}
+        </ol>
+        {a.status === 'draft' && (
+          <div className="row">
+            <input className="grow" value={sub} onChange={(e) => setSub(e.target.value)} placeholder="Add a written question (teacher-reviewed)" />
+            <button className="ghost" onClick={addSub}>Add</button>
+            <button onClick={publish} disabled={!a.items.length}>Publish to class</button>
+          </div>
+        )}
+        {a.status === 'published' && (
+          <>
+            <h4>Submissions</h4>
+            <table className="table">
+              <thead><tr><th>Student</th><th>Status</th><th>Score</th><th>Written answers to review</th></tr></thead>
+              <tbody>{a.submissions.map((s) => (
+                <tr key={s.student_id}>
+                  <td>{s.name}</td><td><small>{s.status.replace('_', ' ')}</small></td><td>{s.score == null ? '—' : pct(s.score)}</td>
+                  <td>{Object.entries(s.results).filter(([, r]) => r.score == null).map(([idx, r]) => (
+                    <div key={idx} className="small">
+                      <q>{s.answers[idx]}</q>{r.suggested && <span className="muted"> · suggested {r.suggested.score}/{r.marks}: {r.suggested.feedback}</span>}
+                      <div className="row">{[[1, 'Right'], [0.5, 'Partly'], [0, 'Wrong']].map(([v, l]) => <button key={l} className="ghost small" onClick={() => grade(s.student_id, idx, v)}>{l}</button>)}</div>
+                    </div>
+                  ))}</td>
+                </tr>
+              ))}</tbody>
+            </table>
+          </>
+        )}
+      </div>
+    </div>
+  )
+}
+
+export default function Classroom({ user, curriculum, refreshKey }) {
+  const [classes, setClasses] = useState([])
+  const [cid, setCid] = useState(null)
+  const [c, setC] = useState(null)
+  const [cur, setCur] = useState(null)
+  const [form, setForm] = useState({ grade: '8', subject: 'maths', section: '' })
+  const [roster, setRoster] = useState('')
+  const [att, setAtt] = useState({})
+  const [hw, setHw] = useState({ title: '', concept: 'm-frac-add', n: 10, due: '', kind: 'homework', content: '' })
+  const [up, setUp] = useState({ kind: 'textbook', title: '', chapter: '', url: '', concepts: [] })
+  const [exam, setExam] = useState({ title: '', day: '' })
+  const [editing, setEditing] = useState(null)
+  const [interventions, setInterventions] = useState([])
+  const [msg, setMsg] = useState('')
+  const [busy, setBusy] = useState('')
+
+  const loadClasses = useCallback(() => api.get(`/api/school/classes?teacher_id=${user.id}`).then((r) => { setClasses(r); if (!cid && r[0]) setCid(r[0].id) }), [user.id, cid])
+  const load = useCallback(() => {
+    if (!cid) return
+    api.get(`/api/school/classes/${cid}`).then((d) => {
+      setC(d)
+      setAtt(Object.fromEntries(d.attendance_today.rows.map((r) => [r.id, r.status || 'present'])))
+    })
+    api.get(`/api/school/interventions?class_id=${cid}`).then(setInterventions).catch(() => {})
+  }, [cid])
+  useEffect(() => { loadClasses(); api.get('/api/guru/curriculum').then(setCur) }, [loadClasses, refreshKey])
+  useEffect(() => { load() }, [load, refreshKey])
+
+  const flash = (t) => { setMsg(t); setTimeout(() => setMsg(''), 4000) }
+  const createClass = async () => { const r = await api.post('/api/school/classes', { ...form, teacher_id: user.id }); setCid(r.id); loadClasses(); flash(`Created ${r.name}`) }
+  const importRoster = async () => {
+    setBusy('roster')
+    try { const r = await api.post(`/api/school/classes/${cid}/roster`, { text: roster, teacher_id: user.id }); setRoster(''); flash(`${r.created} new, ${r.existing} existing students enrolled; ${r.parents_linked} parents linked.`); load(); loadClasses() } catch (e) { flash(e.message) }
+    setBusy('')
+  }
+  const readFile = (e) => { const f = e.target.files[0]; if (f) f.text().then(setRoster) }
+  const saveAttendance = async () => { await api.post(`/api/school/classes/${cid}/attendance`, { statuses: att, teacher_id: user.id }); flash('Attendance saved'); load() }
+  const makeAssignment = async () => {
+    setBusy('hw')
+    const body = { title: hw.title || `${hw.kind[0].toUpperCase() + hw.kind.slice(1)}`, kind: hw.kind, n: +hw.n, teacher_id: user.id,
+      due: hw.due ? new Date(`${hw.due}T23:59`).getTime() / 1000 : null,
+      concept_ids: hw.content ? [] : [hw.concept], content_id: hw.content ? +hw.content : null }
+    try { const a = await api.post(`/api/school/classes/${cid}/assignments`, body); setEditing(a.id); load() } catch (e) { flash(e.message) }
+    setBusy('')
+  }
+  const upload = async (e) => {
+    e.preventDefault()
+    const f = new FormData()
+    const file = e.target.elements.file.files[0]
+    if (file) f.append('file', file)
+    f.append('kind', up.kind); f.append('title', up.title || file?.name || up.url); f.append('chapter', up.chapter); f.append('url', up.url)
+    f.append('concept_ids', up.concepts.join(',')); f.append('teacher_id', user.id)
+    setBusy('upload')
+    try { const r = await api.upload(`/api/school/classes/${cid}/content`, f); flash(r.status === 'processing' ? 'Uploaded; extracting topics and concepts…' : 'Uploaded'); load() } catch (err) { flash(err.message) }
+    setBusy('')
+  }
+  const addExam = async () => { if (exam.title && exam.day) { await api.post(`/api/school/classes/${cid}/exams`, exam); setExam({ title: '', day: '' }); load() } }
+  const act = async (iv, action) => {
+    try { await api.post(`/api/school/interventions/${iv.key}`, { student_id: iv.student_id, action, teacher_id: user.id }); load() } catch (e) { flash(e.message) }
+  }
+
+  const concepts = cur?.concepts || curriculum || []
+  return (
+    <div className="page classroom">
+      <h1>Classroom</h1>
+      <p className="lead">Classes, students, attendance, material, homework and quizzes. You can say all of this too: “Create Class 8 Maths section B
+        and add these students”, “sab present, Diya absent”, “give homework on percentages due Friday”, “which students need help?”</p>
+      {msg && <p className="note info">{msg}</p>}
+
+      <div className="row wrap">
+        <select value={cid || ''} onChange={(e) => setCid(e.target.value)}>
+          {classes.length === 0 && <option value="">No classes yet</option>}
+          {classes.map((k) => <option key={k.id} value={k.id}>{k.name} ({k.n_students})</option>)}
+        </select>
+        <span className="muted">or create:</span>
+        <input style={{ width: 60 }} value={form.grade} onChange={(e) => setForm({ ...form, grade: e.target.value })} placeholder="Class" />
+        <select value={form.subject} onChange={(e) => setForm({ ...form, subject: e.target.value })}>
+          {['maths', 'science', 'english', 'hindi', 'social science', 'computer'].map((s) => <option key={s}>{s}</option>)}
+        </select>
+        <input style={{ width: 80 }} value={form.section} onChange={(e) => setForm({ ...form, section: e.target.value })} placeholder="Section" />
+        <button className="ghost" onClick={createClass}>Create class</button>
+      </div>
+
+      {c && (
+        <>
+          <div className="grid four">
+            <div className="stat"><b>{c.students.length}</b><small>students</small></div>
+            <div className="stat"><b>{c.analytics.completion == null ? '—' : pct(c.analytics.completion)}</b><small>homework completion</small></div>
+            <div className="stat"><b>{c.analytics.mean_score == null ? '—' : pct(c.analytics.mean_score)}</b><small>average quiz / homework score</small></div>
+            <div className="stat"><b>{interventions.length}</b><small>may need intervention</small></div>
+          </div>
+
+          <div className="grid two">
+            <div className="card">
+              <h3>Students <small className="muted">why each one is struggling, from their recorded work</small></h3>
+              {c.roster_insight.length === 0 && <p className="muted">No students yet. Paste a list below.</p>}
+              <table className="table"><tbody>{c.roster_insight.map((s) => (
+                <tr key={s.id}><td><b>{s.name}</b><br /><small className="muted">{s.summary}</small></td>
+                  <td><span className={`g-group grp-${s.risk === 'high' ? 'support' : s.risk === 'medium' ? 'on-track' : 'extend'}`}>{s.risk}</span></td>
+                  <td><small>{s.attendance == null ? '' : `att. ${pct(s.attendance)}`}</small></td></tr>
+              ))}</tbody></table>
+              <h4>Add students in bulk</h4>
+              <textarea rows={4} value={roster} onChange={(e) => setRoster(e.target.value)} placeholder={'One per line: roll, name, parent name\n1, Aarav Sharma, Suresh Sharma\n2, Diya Patel'} />
+              <div className="row"><input type="file" accept=".csv,.txt" onChange={readFile} /><button onClick={importRoster} disabled={!roster.trim() || busy === 'roster'}>Enrol</button></div>
+              {c.teachers.length > 0 && <p className="small muted">Teachers: {c.teachers.map((t) => `${t.name} (${t.subject})`).join(', ')}</p>}
+            </div>
+
+            <div className="card">
+              <h3>Attendance today</h3>
+              {c.attendance_today.rows.map((r) => (
+                <div key={r.id} className="row">
+                  <span className="grow small">{r.roll_no ? `${r.roll_no}. ` : ''}{r.name}</span>
+                  {['present', 'absent', 'late'].map((st) => (
+                    <button key={st} className={`small ${att[r.id] === st ? '' : 'ghost'}`} onClick={() => setAtt({ ...att, [r.id]: st })}>{st}</button>
+                  ))}
+                </div>
+              ))}
+              {c.attendance_today.rows.length > 0 && <button onClick={saveAttendance}>Save attendance</button>}
+              <h4>Progress over time</h4>
+              <Trend points={c.trend} />
+              <h4>Frequently misunderstood</h4>
+              {c.analytics.frequently_misunderstood.length === 0 && <p className="muted small">Appears once homework is submitted.</p>}
+              {c.analytics.frequently_misunderstood.map((f) => <p key={f.concept_id} className="small"><b>{f.name}</b>: {pct(f.rate)} wrong ({f.answered} answers)</p>)}
+              {c.analytics.misconceptions.map((m) => <p key={m.id} className="small muted">Misconception: {m.name} ({m.count}×)</p>)}
+            </div>
+          </div>
+
+          <div className="card">
+            <h3>Students who may need intervention <small className="muted">estimates from learning signals; review before acting</small></h3>
+            {interventions.length === 0 && <p className="muted">Nobody stands out right now.</p>}
+            {interventions.map((iv) => (
+              <div key={iv.key} className="t-iv">
+                <div className="row"><b className="grow">{iv.name}</b><span className={`g-group grp-${iv.level === 'high' ? 'support' : 'on-track'}`}>{iv.level}</span></div>
+                <small className="muted">{iv.summary}</small>
+                <ul className="small">{iv.reasons.map((r, i) => <li key={i}>{r}</li>)}</ul>
+                {iv.recommendation && <p className="small">Suggested: {iv.recommendation}</p>}
+                <div className="row">
+                  <button className="small" onClick={() => act(iv, 'review')}>I'll handle it</button>
+                  <button className="ghost small" onClick={() => act(iv, 'notify')}>Tell the parent</button>
+                  <button className="ghost small" onClick={() => act(iv, 'dismiss')}>Not a concern</button>
+                </div>
+              </div>
+            ))}
+          </div>
+
+          <div className="grid two">
+            <div className="card">
+              <h3>Homework, quizzes and worksheets</h3>
+              <div className="row wrap">
+                <select value={hw.kind} onChange={(e) => setHw({ ...hw, kind: e.target.value })}>{['homework', 'quiz', 'worksheet'].map((k) => <option key={k}>{k}</option>)}</select>
+                <input className="grow" value={hw.title} onChange={(e) => setHw({ ...hw, title: e.target.value })} placeholder="Title" />
+              </div>
+              <div className="row wrap">
+                <select value={hw.content} onChange={(e) => setHw({ ...hw, content: e.target.value })}>
+                  <option value="">From a topic…</option>
+                  {c.content.filter((x) => x.source_id).map((x) => <option key={x.id} value={x.id}>From material: {x.title}</option>)}
+                </select>
+                {!hw.content && <select value={hw.concept} onChange={(e) => setHw({ ...hw, concept: e.target.value })}>{concepts.filter((k) => k.id !== 'm-arith').map((k) => <option key={k.id} value={k.id}>{k.name}</option>)}</select>}
+                <input type="number" min={1} max={30} style={{ width: 60 }} value={hw.n} onChange={(e) => setHw({ ...hw, n: e.target.value })} />
+                <input type="date" value={hw.due} onChange={(e) => setHw({ ...hw, due: e.target.value })} />
+                <button onClick={makeAssignment} disabled={busy === 'hw'}>{busy === 'hw' ? 'Generating…' : 'Draft for review'}</button>
+              </div>
+              <table className="table">
+                <thead><tr><th>Title</th><th>Due</th><th>Status</th><th>Submitted</th><th>Avg</th></tr></thead>
+                <tbody>{c.assignments.map((a) => (
+                  <tr key={a.id} onClick={() => setEditing(a.id)} style={{ cursor: 'pointer' }}>
+                    <td>{a.title}<br /><small className="muted">{a.n_items} questions</small></td><td><small>{fmtDate(a.due)}</small></td>
+                    <td><small>{a.status}{a.needs_review ? ` · ${a.needs_review} to review` : ''}</small></td>
+                    <td>{a.status === 'published' ? `${a.submitted}/${a.enrolled}` : '—'}</td><td>{a.mean_score == null ? '—' : pct(a.mean_score)}</td>
+                  </tr>
+                ))}</tbody>
+              </table>
+              <h4>Upcoming exams</h4>
+              {c.exams.map((e) => <p key={e.id} className="small"><b>{e.day}</b> {e.title}</p>)}
+              <div className="row"><input className="grow" value={exam.title} onChange={(e) => setExam({ ...exam, title: e.target.value })} placeholder="Unit test: fractions" />
+                <input type="date" value={exam.day} onChange={(e) => setExam({ ...exam, day: e.target.value })} /><button className="ghost" onClick={addExam}>Add</button></div>
+            </div>
+
+            <div className="card">
+              <h3>Learning material <small className="muted">PDFs and videos are processed so the tutor teaches from them</small></h3>
+              <form onSubmit={upload} className="grid">
+                <div className="row wrap">
+                  <select value={up.kind} onChange={(e) => setUp({ ...up, kind: e.target.value })}>{KINDS.map((k) => <option key={k}>{k.replace('_', ' ')}</option>)}</select>
+                  <input className="grow" value={up.title} onChange={(e) => setUp({ ...up, title: e.target.value })} placeholder="Title, e.g. Ch 4 Quadratic equations" />
+                  <input style={{ width: 120 }} value={up.chapter} onChange={(e) => setUp({ ...up, chapter: e.target.value })} placeholder="Chapter" />
+                </div>
+                <input name="file" type="file" />
+                {up.kind === 'video' && <input value={up.url} onChange={(e) => setUp({ ...up, url: e.target.value })} placeholder="…or a YouTube link" />}
+                <div className="row wrap">{concepts.filter((k) => k.id !== 'm-arith').map((k) => (
+                  <label key={k.id} className="check-row"><input type="checkbox" checked={up.concepts.includes(k.id)}
+                    onChange={(e) => setUp({ ...up, concepts: e.target.checked ? [...up.concepts, k.id] : up.concepts.filter((x) => x !== k.id) })} /><small>{k.name}</small></label>
+                ))}</div>
+                <button disabled={busy === 'upload'}>{busy === 'upload' ? 'Uploading…' : 'Upload to class'}</button>
+              </form>
+              {c.content.map((x) => <p key={x.id} className="small"><span className="tag">{x.kind}</span> <b>{x.title}</b> <small className="muted">{x.status}{x.units ? ` · ${x.units} passages` : ''}</small></p>)}
+            </div>
+          </div>
+        </>
+      )}
+      {editing && <AssignmentEditor id={editing} onClose={() => setEditing(null)} onChanged={load} />}
+    </div>
+  )
+}

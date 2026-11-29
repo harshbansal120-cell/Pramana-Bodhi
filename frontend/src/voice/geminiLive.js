@@ -66,7 +66,7 @@ function fromBase64Pcm(b64) {
  * @param {(reason: string) => void} [o.onClose]
  * @returns {Promise<{say: (text: string) => void, interrupt: () => void, close: () => void, readonly open: boolean}>}
  */
-export async function openLive({ purpose = 'agent', onUtterance, onUserCaption, onState, onLevel, onClose }) {
+export async function openLive({ purpose = 'agent', onUtterance, onUserCaption, onState, onLevel, onClose, onMetric, onInterrupted }) {
   const tok = await api.post('/api/voice/live/token', { purpose })
   const ws = new WebSocket(`${tok.ws_url}?access_token=${encodeURIComponent(tok.token)}`)
   const marker = tok.say_marker || '[[SAY]]'
@@ -129,6 +129,10 @@ export async function openLive({ purpose = 'agent', onUtterance, onUserCaption, 
   // ---- one conversational turn
   let turn = { tool: false, audio: false, heard: '' }
   const newTurn = () => { turn = { tool: false, audio: false, heard: '' } }
+  // latency: end of the user's speech -> first audible reply; user speech start -> playback stopped (barge-in)
+  let speechEndAt = 0
+  let speechStartAt = 0
+  let spoken = ''                      // what Guru has said so far in the current reply (output transcription)
 
   const say = (text) => {
     if (!text || !open) return
@@ -154,9 +158,27 @@ export async function openLive({ purpose = 'agent', onUtterance, onUserCaption, 
     if (m.toolCall?.functionCalls) { for (const c of m.toolCall.functionCalls) handleToolCall(c); return }
     const sc = m.serverContent
     if (!sc) { if (m.goAway) onClose?.('goaway'); return }
-    if (sc.interrupted) { stopPlayback(); onState?.('hearing') }
-    if (sc.inputTranscription?.text) { turn.heard += sc.inputTranscription.text; onUserCaption?.(turn.heard.trim()); if (!speaking) onState?.('hearing') }
-    for (const p of sc.modelTurn?.parts || []) if (p.inlineData?.data) { turn.audio = true; play(p.inlineData.data) }
+    if (sc.interrupted) {
+      const was = speaking
+      stopPlayback(); onState?.('hearing')
+      if (speechStartAt) onMetric?.('interrupt', performance.now() - speechStartAt)
+      if (was) onInterrupted?.(spoken)
+      spoken = ''
+    }
+    if (m.voiceActivity?.type === 'ACTIVITY_START' || sc.voiceActivity?.type === 'ACTIVITY_START') speechStartAt = performance.now()
+    if (m.voiceActivity?.type === 'ACTIVITY_END' || sc.voiceActivity?.type === 'ACTIVITY_END') speechEndAt = performance.now()
+    if (sc.outputTranscription?.text) spoken += sc.outputTranscription.text
+    if (sc.inputTranscription?.text) {
+      if (!turn.heard && speaking) speechStartAt = performance.now()
+      turn.heard += sc.inputTranscription.text; onUserCaption?.(turn.heard.trim()); speechEndAt = performance.now()
+      if (!speaking) onState?.('hearing')
+    }
+    for (const p of sc.modelTurn?.parts || []) {
+      if (!p.inlineData?.data) continue
+      if (!turn.audio && speechEndAt) { onMetric?.('first_audio', performance.now() - speechEndAt); speechEndAt = 0 }
+      if (!turn.audio) spoken = ''
+      turn.audio = true; play(p.inlineData.data)
+    }
     if (sc.turnComplete) {
       // Safety net: Gemini heard words but neither called `respond` nor spoke. Ask Pramana ourselves, then speak.
       if (!turn.tool && !turn.audio && turn.heard.trim()) {

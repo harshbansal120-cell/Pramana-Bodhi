@@ -53,7 +53,7 @@ def _guard(fn, *a, **kw):
 def status():
     return {"brain": {"spec": llm.spec_for("agent"), "ready": llm.available("agent")},
             "voice": live.provider(), "live": {"ready": live.provider() == "live", "model": config.GEMINI_LIVE_MODEL},
-            "gnani": {"ready": gnani.available() and live.provider() == "gnani", "configured": gnani.available(), "stt_model": config.GNANI_STT_MODEL, "tts_model": config.GNANI_TTS_MODEL,
+            "gnani": {"ready": gnani.available() and live.provider() == "gnani", "configured": gnani.available(), "streaming": gnani.available() and config.GNANI_STREAMING, "stt_model": config.GNANI_STT_MODEL, "tts_model": config.GNANI_TTS_MODEL,
                       "voice": config.GNANI_TTS_VOICE}}
 
 
@@ -107,6 +107,20 @@ def parent_child(parent_id: str, student_id: str):
     detail = TS.student_detail(db, student_id)
     return {"snapshot": tools.child_snapshot(db, student_id), "mastery": detail["mastery"], "profile": detail["profile"],
             "turns": detail["turns"][-20:]}
+
+
+class InterruptedIn(BaseModel):
+    role: str
+    user_id: str
+    say: str
+    spoken_chars: int = 0
+
+
+@router.post("/interrupted")
+def interrupted(body: InterruptedIn):
+    """The browser reports that Guru was cut off mid-reply, so "okay, continue" can resume from there."""
+    brain.interrupted(db, body.role, body.user_id, body.say, max(0, body.spoken_chars))
+    return {"ok": True}
 
 
 # --------------------------------------------------------------------------- sign in by voice

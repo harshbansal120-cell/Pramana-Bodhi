@@ -41,7 +41,7 @@ function encodeWav(samples, rate) {
   return new Blob([buffer], { type: 'audio/wav' })
 }
 
-export async function createRecorder({ onUtterance, onSpeechStart, onLevel }) {
+export async function createRecorder({ onUtterance, onSpeechStart, onLevel, onFrame }) {
   const stream = await navigator.mediaDevices.getUserMedia({
     audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 },
   })
@@ -84,6 +84,7 @@ export async function createRecorder({ onUtterance, onSpeechStart, onLevel }) {
     const threshold = guarded ? Math.max(floor * 5, 0.035) : Math.max(floor * 3.2, 0.012)
     onLevel && onLevel(rms, speaking, threshold)
     if (paused) { pre.length = 0; return }
+    if (onFrame) onFrame(downsample(data, ctx.sampleRate, TARGET_RATE))     // continuous 16 kHz audio for streaming STT
     if (!speaking) {
       // learn the noise floor only from non-speech frames; adapt faster downward than upward
       if (rms < threshold) floor = rms < floor ? floor * 0.9 + rms * 0.1 : floor * 0.995 + rms * 0.005

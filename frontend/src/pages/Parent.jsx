@@ -8,6 +8,10 @@ export default function Parent({ user, childId, setChildId }) {
   const [kids, setKids] = useState([])
   const [d, setD] = useState(null)
   const [error, setError] = useState('')
+  const [school, setSchool] = useState(null)
+  useEffect(() => {
+    if (childId) api.get(`/api/school/students/${childId}/parent-view?parent_id=${user.id}`).then(setSchool).catch(() => setSchool(null))
+  }, [user.id, childId])
   useEffect(() => {
     api.get(`/api/agent/parent/${user.id}/children`).then((k) => {
       setKids(k)
@@ -42,6 +46,22 @@ export default function Parent({ user, childId, setChildId }) {
             <div className="stat"><b>{s.topics.filter((t) => t.status === 'strong').length}</b><small>strong topics</small></div>
             <div className="stat"><b>{s.last_practised || '—'}</b><small>last practised</small></div>
           </div>
+          {school && (
+            <div className="card">
+              <h3>School <small className="muted">{school.classes.join(', ') || 'not in a class yet'}</small></h3>
+              <div className="grid four">
+                <div className="stat"><b>{school.homework.overdue.length + school.homework.pending.length}</b><small>homework to do{school.homework.overdue.length ? ` (${school.homework.overdue.length} overdue)` : ''}</small></div>
+                <div className="stat"><b>{school.attendance_last_30_days.rate_pct == null ? '—' : `${school.attendance_last_30_days.rate_pct}%`}</b><small>attendance, last 30 days</small></div>
+                <div className="stat"><b>{school.study_minutes_this_week}</b><small>minutes studied this week</small></div>
+                <div className="stat"><b>{school.upcoming_exams[0]?.day || '—'}</b><small>{school.upcoming_exams[0]?.title || 'no exam scheduled'}</small></div>
+              </div>
+              {school.homework.overdue.map((t) => <p key={t} className="small bad-text">Overdue: {t}</p>)}
+              {school.homework.pending.map((t) => <p key={t} className="small">To do: {t}</p>)}
+              {school.homework.completed.map((h) => <p key={h.title} className="small muted">Done: {h.title}{h.score_pct != null ? ` · ${h.score_pct}%` : ''}</p>)}
+              {school.teacher_feedback.length > 0 && <><h4>From the teacher</h4>{school.teacher_feedback.map((f, i) => <p key={i} className="small">“{f.text}” <span className="muted">{f.from} · {f.when}</span></p>)}</>}
+              {school.needs_extra_support && <p className="note warn small">Some extra support would help: {school.support_reasons.join('; ')}</p>}
+            </div>
+          )}
           <div className="grid two">
             <div className="card">
               <h3>Topics</h3>

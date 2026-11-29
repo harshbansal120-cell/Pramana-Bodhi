@@ -38,6 +38,8 @@ GNANI_VC_MODEL = os.getenv("GNANI_VC_MODEL", "vachana-vc-v1")
 GNANI_DUAL_PASS = os.getenv("GNANI_DUAL_PASS", "1") == "1"
 # Timbre v3.0 inline audio tags (e.g. <excited>) on praise.
 GNANI_TTS_TAGS = os.getenv("GNANI_TTS_TAGS", "1") == "1"
+# Stream Gnani speech over WebSockets (Timbre TTS chunks, Prisma STT frames); REST stays as the fallback.
+GNANI_STREAMING = os.getenv("GNANI_STREAMING", "1") == "1"
 
 # Gemini Live: streaming speech in and out over one WebSocket from the browser (ephemeral token minted here).
 GEMINI_LIVE_MODEL = os.getenv("GEMINI_LIVE_MODEL", "gemini-3.8-live")

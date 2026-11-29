@@ -10,8 +10,29 @@ export async function downloadPack(studentId, classId = null) {
   const pack = await api.get(`/api/offline/pack?${q}`)
   const ids = classId ? pack.roster.map((r) => r.id) : [studentId]
   for (const id of ids) localStorage.setItem(PACK(id), JSON.stringify({ ...pack, student_id: id }))
-  return { concepts: pack.concepts.length, students: ids.length, size: Math.round(JSON.stringify(pack).length / 1024) }
+  localStorage.setItem('pramana.pack.roster', JSON.stringify(pack.roster || []))     // for switching students while offline
+  return { concepts: pack.concepts.length, students: ids.length, size: Math.round(JSON.stringify(pack).length / 1024), firstId: ids[0] }
 }
+
+/** Keep the class's audio, video, PDFs and (compressed) slide images in the browser cache for offline use. */
+export async function cacheMedia(media, maxBytes = 150 * 1024 * 1024) {
+  if (!('caches' in window) || !media?.length) return { files: 0, kb: 0 }
+  const cache = await caches.open('pramana-media')
+  let files = 0, bytes = 0
+  for (const m of media) {
+    if (m.bytes && bytes + m.bytes > maxBytes) continue
+    try {
+      const res = await fetch(m.url)
+      if (!res.ok) continue
+      const blob = await res.clone().blob()
+      await cache.put(m.url, res)
+      files += 1; bytes += blob.size
+    } catch { /* skip this file */ }
+  }
+  return { files, kb: Math.round(bytes / 1024) }
+}
+
+export function offlineRoster() { try { return JSON.parse(localStorage.getItem('pramana.pack.roster') || '[]') } catch { return [] } }
 
 export function getPack(studentId) {
   try { return JSON.parse(localStorage.getItem(PACK(studentId)) || 'null') } catch { return null }

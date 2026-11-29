@@ -241,6 +241,11 @@ export function useVoiceAgent({ role, user, view, childId, onNavigate, onData, i
     }
     const dom = domCommand(text)
     if (dom) return { lang, say: dom.say || (lang === 'en' ? 'Done.' : 'Ho gaya.'), dom: true }
+    if (!navigator.onLine) {
+      return { lang, say: lang === 'en'
+        ? "I'm offline right now. Downloaded lessons still work: open Modes, then Offline, and say next, hint, repeat, or your answer. Everything syncs when the internet is back."
+        : 'Abhi internet nahi hai. Download kiye hue lessons chalte rahenge: Modes mein Offline kholiye, aur next, hint, repeat ya apna jawab boliye. Internet aate hi sab sync ho jaayega.' }
+    }
     return api.post('/api/agent/turn', { role: c.role, user_id: c.user.id, text, view: c.view, child_id: c.childId,
       screen_actions: screenActions(), page: pageRef.current, ...extra })
   }
@@ -405,6 +410,7 @@ export function useVoiceAgent({ role, user, view, childId, onNavigate, onData, i
     rec.lang = ctxRef.current.browserLang
     rec.interimResults = true
     rec.maxAlternatives = 3
+    if (!navigator.onLine && 'processLocally' in rec) rec.processLocally = true     // on-device recognition where the browser has it
     let started = Date.now()
     const guruTalking = () => !!(audioRef.current || playRef.current || window.speechSynthesis?.speaking)
     rec.onspeechstart = () => { started = Date.now() - 400; if (!guruTalking()) setState('hearing') }

@@ -63,7 +63,8 @@ export default function ClassMode({ owner, agent, focus, lang = 'en', classId = 
   const t = live.tally
   return (
     <div className="page classmode">
-      <div className="row"><h1 className="grow">{live.concept_name}</h1><span className="tag">question {live.round}</span>{live.class_name && <span className="tag">{live.class_name}</span>}</div>
+      <div className="row"><h1 className="grow">{live.concept_name}</h1><span className="tag">question {live.round}</span>{live.class_name && <span className="tag">{live.class_name}</span>}
+        {live.join_code && <span className="join-code" title="Group tablets join with this code">Join code <b>{live.join_code}</b></span>}</div>
       <TeachCard card={live.card} speak={speak} register={register} big />
       <div className="cm-question"><small>Question for everyone</small><p>{live.question}</p>
         <button className="ghost small" onClick={() => speak(live.question)}>🔊 Read aloud</button></div>

@@ -45,7 +45,7 @@ def get(db: DB, owner: str) -> dict | None:
 def _public(s: dict) -> dict:
     pr = P.Problem.from_dict(s["problem"]) if s.get("problem") else None
     out = {k: s.get(k) for k in ("owner", "class_id", "class_name", "concept", "concept_name", "round", "lang", "revealed", "card",
-                                 "history", "students", "started")}
+                                 "history", "students", "started", "join_code")}
     out["question"] = pr.text if pr else None
     out["answers"] = [{"who": a["who"], "student_id": a.get("student_id"), "heard": a["heard"], "correct": a["correct"],
                        "misconception": a.get("misconception_name")} for a in s.get("answers", [])]
@@ -68,8 +68,25 @@ def start(db: DB, owner: str, concept: str | None, class_id: str | None = None, 
          "students": [{"id": r["id"], "name": r["name"]} for r in roster], "answers": [], "history": [], "revealed": False,
          "started": time.time(), "seed": seed if seed is not None else int(time.time()), "asked": []}
     s["card"] = teach.designed(concept, lang, "kitchen", seed=s["seed"])
+    # group tablets join this session with a short code shown on the projector, and send their answers to it
+    rng = random.Random(f"{owner}:{s['started']}")
+    for _ in range(50):
+        code = f"{rng.randint(1000, 9999)}"
+        if not db.get_kv(f"school:livecode:{code}"):
+            break
+    s["join_code"] = code
+    db.set_kv(f"school:livecode:{code}", owner)
     _new_question(s)
     db.set_kv(_key(owner), s)
+    return _public(s)
+
+
+def join(db: DB, code: str) -> dict:
+    """A group tablet joins the teacher's classroom session by its code."""
+    owner = db.get_kv(f"school:livecode:{(code or '').strip()}")
+    s = get(db, owner) if owner else None
+    if not s:
+        raise KeyError("no classroom session with that code")
     return _public(s)
 
 
@@ -183,6 +200,8 @@ def end(db: DB, owner: str) -> dict:
         reveal(db, owner)
         s = get(db, owner)
     db.set_kv(_key(owner), None)
+    if s.get("join_code"):
+        db.set_kv(f"school:livecode:{s['join_code']}", None)
     h = s["history"]
     total = sum(x["answered"] for x in h)
     right = sum(x["correct"] for x in h)

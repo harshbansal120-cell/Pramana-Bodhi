@@ -8,7 +8,7 @@ from fastapi.responses import Response
 from pydantic import BaseModel
 
 from ..db import get_db
-from . import devices, ivr, live_class, offline, store
+from . import devices, groups, ivr, live_class, offline, store
 
 router = APIRouter(tags=["low-resource"])
 db = get_db()
@@ -88,6 +88,48 @@ def live_end(owner: str):
     return _g(live_class.end, db, owner)
 
 
+@router.get("/api/school/live/join/{code}")
+def live_join(code: str):
+    """A group tablet joins the teacher's classroom session with the code on the projector."""
+    return _g(live_class.join, db, code)
+
+
+# --------------------------------------------------------------------------- group practice / short assessments on a tablet
+
+class GroupStartIn(BaseModel):
+    student_ids: list[str]
+    concept: str | None = None
+    mode: str = "practice"           # practice | assessment
+    per_student: int = 3
+    lang: str = "en"
+
+
+class GroupSayIn(BaseModel):
+    text: str
+    lang: str = "en"
+    device_id: str | None = None
+
+
+@router.post("/api/school/groups/{owner}/start")
+def group_start(owner: str, body: GroupStartIn):
+    members = db.q(f"SELECT id, name FROM students WHERE id IN ({','.join('?' * len(body.student_ids))})", body.student_ids) if body.student_ids else []
+    members.sort(key=lambda m: body.student_ids.index(m["id"]))
+    return _g(groups.start, db, owner, members, body.concept, body.mode, max(1, min(body.per_student, 10)), body.lang)
+
+
+@router.get("/api/school/groups/{owner}")
+def group_get(owner: str):
+    s = groups.get(db, owner)
+    return groups._public(s) if s else None
+
+
+@router.post("/api/school/groups/{owner}/say")
+def group_say(owner: str, body: GroupSayIn):
+    """Voice in a group session: names to start, then answers from whoever's turn it is, 'skip', 'hint', 'khatam'."""
+    roster = devices.get(db, body.device_id)["roster"] if body.device_id else db.q("SELECT id, name FROM students ORDER BY name LIMIT 60")
+    return _g(groups.handle_utterance, db, owner, body.text, roster, body.lang)
+
+
 # --------------------------------------------------------------------------- Shared Device Mode
 
 class DeviceIn(BaseModel):
@@ -130,6 +172,13 @@ def offline_pack(student_id: str | None = None, class_id: str | None = None, con
         raise HTTPException(400, "give student_id or class_id")
     cids = [c for c in concepts.split(",") if c]
     return _g(offline.pack, db, student_id, class_id, cids or None, max(3, min(per_concept, 30)))
+
+
+@router.get("/api/offline/image")
+def offline_image(path: str, w: int = 800):
+    """Compressed JPEG of a slide/page image, for low-data downloads."""
+    return Response(_g(offline.compressed_image, path, max(200, min(w, 1600))), media_type="image/jpeg",
+                    headers={"Cache-Control": "public, max-age=604800"})
 
 
 @router.post("/api/offline/sync")

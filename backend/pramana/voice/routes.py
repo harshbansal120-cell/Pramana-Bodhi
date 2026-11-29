@@ -8,7 +8,7 @@ from pydantic import BaseModel
 from .. import config
 from ..db import get_db
 from ..speech import acoustics
-from . import gnani, persona
+from . import gnani, live, persona
 from .verbalize import verbalize
 
 router = APIRouter(prefix="/api/voice", tags=["voice"])
@@ -21,6 +21,7 @@ TOPICS = {
     "teacher": "A school teacher asking a teaching assistant about their class: students, maths concepts, "
                "misconceptions, practice sets and progress.",
     "parent": "A parent asking about their child's progress in school maths and how to help at home.",
+    "signin": "Someone signing in to a school app by saying who they are: student, teacher or parent, and their name.",
 }
 
 
@@ -46,22 +47,23 @@ def _keyterms(role: str, user_id: str | None) -> list[str]:
 
 @router.get("/status")
 def status():
-    return {"provider": "gnani" if gnani.available() else "browser", "stt_model": config.GNANI_STT_MODEL,
+    return {"provider": live.provider(), "live": {"ready": live.available(), "model": config.GEMINI_LIVE_MODEL},
+            "gnani_ready": gnani.available(), "stt_model": config.GNANI_STT_MODEL,
             "tts_model": config.GNANI_TTS_MODEL, "voice": config.GNANI_TTS_VOICE, "dual_pass": config.GNANI_DUAL_PASS}
 
 
 @router.post("/stt")
 async def stt(audio: UploadFile = File(...), role: str = Form("student"), user_id: str = Form(""),
-              previous_text: str = Form(""), languages: str = Form("hi-IN,en-IN")):
+              previous_text: str = Form(""), languages: str = Form("hi-IN,en-IN"), dual: str = Form("")):
     """One utterance from the browser's voice-activity detector -> transcript(s)."""
     data = await audio.read()
     if len(data) < 2000:                                  # under ~60 ms of audio: a click, not speech
         return {"text": "", "alternatives": [], "language": None, "provider": "gnani", "skipped": "too_short"}
-    feats = _features(data)
+    feats = _features(data) if role == "student" else None      # acoustic coaching is only for students
     try:
         out = gnani.transcribe(data, filename=audio.filename or "utterance.wav", content_type=audio.content_type or "audio/wav",
                                 languages=languages, keyterms=_keyterms(role, user_id), topic=TOPICS.get(role),
-                                previous_text=previous_text or None)
+                                previous_text=previous_text or None, dual=None if dual == "" else dual == "1")
         return {**out, "features": feats}
     except gnani.GnaniUnavailable as e:
         raise HTTPException(503, str(e))
@@ -109,6 +111,23 @@ def tts(body: TTSIn):
     except gnani.GnaniError as e:
         raise HTTPException(502, str(e))
     return Response(content=audio, media_type=mime, headers={"Cache-Control": "private, max-age=86400"})
+
+
+# --------------------------------------------------------------------------- Gemini Live
+
+class LiveTokenIn(BaseModel):
+    purpose: str = "agent"          # "agent" (signed in) or "signin"
+
+
+@router.post("/live/token")
+def live_token(body: LiveTokenIn):
+    """A single-use ephemeral token for the browser to open its own Gemini Live WebSocket."""
+    if not live.available():
+        raise HTTPException(503, "Gemini Live needs GEMINI_API_KEY.")
+    try:
+        return live.create_token(body.purpose)
+    except Exception as e:
+        raise HTTPException(502, str(e))
 
 
 # --------------------------------------------------------------------------- teacher voice personas

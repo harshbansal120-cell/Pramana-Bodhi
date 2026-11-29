@@ -39,6 +39,13 @@ GNANI_DUAL_PASS = os.getenv("GNANI_DUAL_PASS", "1") == "1"
 # Timbre v3.0 inline audio tags (e.g. <excited>) on praise.
 GNANI_TTS_TAGS = os.getenv("GNANI_TTS_TAGS", "1") == "1"
 
+# Gemini Live: streaming speech in and out over one WebSocket from the browser (ephemeral token minted here).
+GEMINI_LIVE_MODEL = os.getenv("GEMINI_LIVE_MODEL", "gemini-3.8-live")
+GEMINI_LIVE_VOICE = os.getenv("GEMINI_LIVE_VOICE", "Kore")
+GEMINI_LIVE_SILENCE_MS = int(os.getenv("GEMINI_LIVE_SILENCE_MS", "450"))   # end-of-turn silence; lower = snappier
+# Which voice stack to use: "auto" (Gemini Live, then Gnani, then the browser), or force "live", "gnani", "browser".
+VOICE_PROVIDER = os.getenv("PRAMANA_VOICE", "auto").lower()
+
 EMBED_MODEL = os.getenv("PRAMANA_EMBED_MODEL", "BAAI/bge-small-en-v1.5")
 COVERAGE_THRESHOLD = float(os.getenv("PRAMANA_COVERAGE_THRESHOLD", "0.72"))
 

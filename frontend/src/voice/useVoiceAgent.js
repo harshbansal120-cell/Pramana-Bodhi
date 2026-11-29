@@ -1,9 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { api } from '../api.js'
 import { createRecorder } from './recorder.js'
+import { openLive } from './geminiLive.js'
 
 // The voice agent, shared by every page: one conversation per signed-in user (student, teacher or parent).
 //
+// Provider : Gemini Live when the server has a Gemini key (streaming, lowest latency), else Gnani, else the browser.
+//            If Live fails to connect, the conversation falls back to Gnani (if configured) or the browser by itself.
 // Speech in : Gnani Prisma v3.0 through /api/voice/stt (utterances cut by our VAD, with acoustic features of how
 //             it was said), or the browser's speech recognition when no Gnani key is configured; then our recorder
 //             runs alongside only to measure how the student sounds (/api/voice/features).
@@ -54,9 +57,16 @@ export function useVoiceAgent({ role, user, view, childId, onNavigate, onData, i
   const ctxRef = useRef({})
   ctxRef.current = { role, user, view, childId, onNavigate, onData, voiceOut, browserLang, speed }
 
-  const gnani = !!status?.gnani?.ready
+  const liveRef2 = useRef(null)          // the open Gemini Live session, if any
+  const liveFailedRef = useRef(false)    // Live failed once this page load: use the fallback stack
+  const fromLiveRef = useRef(false)      // the reply being handled will be spoken by Live itself (tool result)
+  const [provider, setProvider] = useState('browser')
+  const useLive = status?.voice === 'live' && !liveFailedRef.current
+  const gnani = useLive ? false : !!(status?.gnani?.ready || (status?.voice === 'live' && status?.gnani?.configured))
   const gnaniRef = useRef(false)
   gnaniRef.current = gnani
+  const useLiveRef = useRef(false)
+  useLiveRef.current = useLive && view !== 'speaking'      // speaking practice needs our recorder's acoustic features
 
   const setCapture = (c) => { captureRef.current = c || null; setCaptureState(c || null) }
 
@@ -82,11 +92,14 @@ export function useVoiceAgent({ role, user, view, childId, onNavigate, onData, i
 
   const stopSpeaking = useCallback(() => {
     if (audioRef.current) { audioRef.current.pause(); audioRef.current = null }
+    liveRef2.current?.interrupt()
     window.speechSynthesis?.cancel()
     recRef.current?.setGuarded(false)
   }, [])
 
   function stopAll() {
+    liveRef2.current?.close()
+    liveRef2.current = null
     liveRef.current = false
     setLive(false)
     stopSpeaking()
@@ -98,6 +111,7 @@ export function useVoiceAgent({ role, user, view, childId, onNavigate, onData, i
 
   const afterSpeech = () => {
     recRef.current?.setGuarded(false)
+    if (liveRef2.current?.open) return          // Live listens continuously by itself
     if (!liveRef.current) { setState('idle'); return }
     setState('listening')
     if (!gnaniRef.current && !captureRef.current) startBrowserListening()
@@ -107,8 +121,13 @@ export function useVoiceAgent({ role, user, view, childId, onNavigate, onData, i
     if (res?.voice !== undefined) setVoice(res.voice || null)
     if (res?.speed) setSpeed(res.speed)
     if (!ctxRef.current.voiceOut || !res?.say) { afterSpeech(); return }
-    setState('speaking')
     setCaption(res.say)
+    if (liveRef2.current?.open) {                // Gemini Live speaks; it reports speaking/listening itself
+      if (fromLiveRef.current) { fromLiveRef.current = false; return }   // already the tool result being spoken
+      liveRef2.current.say(res.speak || res.say)
+      return
+    }
+    setState('speaking')
     const sp = res.speed || ctxRef.current.speed || 1
     if (gnaniRef.current) {
       try {
@@ -169,6 +188,52 @@ export function useVoiceAgent({ role, user, view, childId, onNavigate, onData, i
       setState(liveRef.current ? 'listening' : 'idle')
     }
   }, [handleRes])
+
+  // ---- Gemini Live: one utterance heard by Live -> Pramana's brain -> text for Live to speak
+  const liveTurn = useCallback(async (text, transcript) => {
+    const c = ctxRef.current
+    if (!text?.trim() || !c.user) return ''
+    setCaption(text)
+    setTurns((t) => [...t, { who: 'user', text }])
+    try {
+      const alts = transcript && transcript !== text ? [transcript] : null
+      const res = await api.post('/api/agent/turn', {
+        role: c.role, user_id: c.user.id, text, alternatives: alts, view: c.view, child_id: c.childId,
+      })
+      fromLiveRef.current = true
+      handleRes(res)
+      fromLiveRef.current = false
+      return c.voiceOut ? (res.speak || res.say || '') : ''
+    } catch (e) {
+      setError(e.message)
+      return ''
+    }
+  }, [handleRes])
+
+  const startLive = useCallback(async () => {
+    try {
+      const sess = await openLive({
+        purpose: 'agent',
+        onUtterance: liveTurn,
+        onUserCaption: (t) => setCaption(t),
+        onState: (st) => { if (liveRef.current) setState(st) },
+        onLevel: (rms) => setLevel(rms),
+        onClose: (why) => {
+          if (liveRef2.current !== sess) return
+          liveRef2.current = null
+          // sessions end after a while (or on a network blip): reconnect quietly while the conversation is on
+          if (liveRef.current && !captureRef.current) startLive().then((ok) => { if (!ok) setError(`Gemini Live ended (${why}).`) })
+        },
+      })
+      liveRef2.current = sess
+      setProvider('live')
+      return true
+    } catch (e) {
+      liveFailedRef.current = true
+      setError(`Gemini Live unavailable (${String(e.message || e).slice(0, 100)}); using ${status?.gnani?.configured ? 'Gnani' : 'the browser voice'}.`)
+      return false
+    }
+  }, [liveTurn, status])  // eslint-disable-line react-hooks/exhaustive-deps
 
   // ---- a line of a teacher's voice recording
   const sendTake = useCallback(async (blob) => {
@@ -280,6 +345,12 @@ export function useVoiceAgent({ role, user, view, childId, onNavigate, onData, i
     setError('')
     liveRef.current = true
     setLive(true)
+    if (useLiveRef.current && !captureRef.current) {
+      setState('thinking')
+      if (await startLive()) return
+      gnaniRef.current = !!status?.gnani?.configured        // fall back right away, without waiting for a re-render
+    }
+    setProvider(gnaniRef.current ? 'gnani' : 'browser')
     try {
       const rec = await ensureRecorder()
       rec.resume()
@@ -292,13 +363,17 @@ export function useVoiceAgent({ role, user, view, childId, onNavigate, onData, i
     }
     if (gnaniRef.current || captureRef.current) setState('listening')
     else startBrowserListening()
-  }, [ensureRecorder, startBrowserListening])
+  }, [ensureRecorder, startBrowserListening, startLive, status])
   const startRef = useRef(null)
   startRef.current = start
 
   // while a recording line is awaited the browser recogniser must not take the microphone's words
   useEffect(() => {
-    if (capture) { try { srRef.current?.abort() } catch { /* idle */ } if (liveRef.current) ensureRecorder().catch(() => {}) }
+    if (capture) {
+      liveRef2.current?.close(); liveRef2.current = null           // a recording line must not go to Live
+      try { srRef.current?.abort() } catch { /* idle */ }
+      if (liveRef.current) ensureRecorder().catch(() => {})
+    }
   }, [capture, ensureRecorder])
 
   const toggle = useCallback(() => { if (liveRef.current) stopAll(); else start() }, [start])  // eslint-disable-line react-hooks/exhaustive-deps
@@ -306,7 +381,7 @@ export function useVoiceAgent({ role, user, view, childId, onNavigate, onData, i
   const cancelCapture = useCallback(() => { setCapture(null); if (liveRef.current) afterSpeech() }, [])  // eslint-disable-line react-hooks/exhaustive-deps
 
   return {
-    status, gnani, turns, setTurns, state, live, caption, error, level, voiceOut, setVoiceOut,
+    status, gnani, provider, turns, setTurns, state, live, caption, error, level, voiceOut, setVoiceOut,
     browserLang, setBrowserLang, send, start, stop: stopAll, toggle, stopSpeaking, replay, speak,
     capture, cancelCapture, voice, speed,
   }

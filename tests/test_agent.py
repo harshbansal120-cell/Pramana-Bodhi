@@ -211,7 +211,7 @@ def test_prisma_dual_pass_surfaces_a_possibly_misheard_number(monkeypatch):
         sent.append(data)
         text = "jawab fifteen hai" if data["format"] == "codemix" else "jawab 50 hai"
         return _Resp({"success": True, "transcript": text, "model": "prisma-v3.0", "detected_language_code": "hi-IN"})
-    monkeypatch.setattr(httpx, "post", post)
+    monkeypatch.setattr(gnani, "_post", post)
     out = gnani.transcribe(b"\0" * 4000, previous_text="What is 25% of 200?", keyterms=["Ramam"])
     assert out["text"] == "jawab fifteen hai" and out["alternatives"] == ["jawab 50 hai"]
     assert {d["format"] for d in sent} == {"codemix", "transcribe"}
@@ -230,7 +230,7 @@ def test_prisma_survives_one_failed_pass(monkeypatch):
         if data["format"] == "codemix":
             raise httpx.ConnectError("down")
         return _Resp({"success": True, "transcript": "3/4", "model": "prisma-v3.0"})
-    monkeypatch.setattr(httpx, "post", post)
+    monkeypatch.setattr(gnani, "_post", post)
     assert gnani.transcribe(b"\0" * 4000)["text"] == "3/4"
 
 
@@ -242,7 +242,7 @@ def test_timbre_request_and_cache(monkeypatch, tmp_path):
     def post(url, headers=None, json=None, timeout=None, **kw):
         calls.append((url, json, headers))
         return _Resp(content=b"ID3audio")
-    monkeypatch.setattr(httpx, "post", post)
+    monkeypatch.setattr(gnani, "_post", post)
     audio, mime = gnani.synthesize("teen bata chaar", "hinglish")
     assert audio == b"ID3audio" and mime == "audio/mpeg"
     url, body, headers = calls[0]

@@ -9,6 +9,10 @@ export default function Parent({ user, childId, setChildId }) {
   const [d, setD] = useState(null)
   const [error, setError] = useState('')
   const [school, setSchool] = useState(null)
+  const [weekly, setWeekly] = useState(null)
+  useEffect(() => {
+    if (childId) api.get(`/api/core/parent/${user.id}/weekly/${childId}`).then(setWeekly).catch(() => setWeekly(null))
+  }, [user.id, childId])
   useEffect(() => {
     if (childId) api.get(`/api/school/students/${childId}/parent-view?parent_id=${user.id}`).then(setSchool).catch(() => setSchool(null))
   }, [user.id, childId])
@@ -46,6 +50,19 @@ export default function Parent({ user, childId, setChildId }) {
             <div className="stat"><b>{s.topics.filter((t) => t.status === 'strong').length}</b><small>strong topics</small></div>
             <div className="stat"><b>{s.last_practised || '—'}</b><small>last practised</small></div>
           </div>
+          {weekly && (
+            <div className="card">
+              <h3>This week <small className="muted">ask any time: “mera bachcha is hafte kya seekha?”</small></h3>
+              <p>{weekly.say}</p>
+              <div className="grid three">
+                <div><h4>Learned</h4><p className="small">{weekly.learned.join(', ') || '—'}</p></div>
+                <div><h4>Doing well</h4><p className="small">{weekly.doing_well.join(', ') || '—'}</p></div>
+                <div><h4>Needs support</h4><p className="small">{weekly.needs_support.join(', ') || '—'}</p></div>
+              </div>
+              <h4>At home, no phone needed</h4>
+              {weekly.home_activities.map((a, i) => <p key={i} className="small">🏠 <b>{a.concept}:</b> {a.activity}</p>)}
+            </div>
+          )}
           {school && (
             <div className="card">
               <h3>School <small className="muted">{school.classes.join(', ') || 'not in a class yet'}</small></h3>

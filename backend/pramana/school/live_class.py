@@ -133,6 +133,7 @@ def record(db: DB, owner: str, who_text: str, answer_text: str) -> dict:
         entry = {"who": person["who"], "student_id": person["student_id"], "heard": fmt(read(answer_text).answer) if read(answer_text).answer is not None else answer_text,
                  "correct": ev.kind == "correct", "misconception": misc, "misconception_name": M.BY_ID[misc].name if misc else None}
         s["answers"].append(entry)
+        s.setdefault("all_answers", []).append(entry)
         sid = person["student_id"]
         if sid:                                            # individual records, even on a shared device
             diag = memory.load_diagnoser(db, sid)
@@ -176,6 +177,8 @@ def reveal(db: DB, owner: str) -> dict:
     if t["misconceptions"]:
         top = t["misconceptions"][0]
         out["remedy"] = M.remedy(M.BY_ID[top["id"]], pr.params, s["lang"])
+    from ..core import lesson_plan
+    out["advice"] = lesson_plan.adapt(out)                  # the lesson plan adapts to how the class actually did
     return out
 
 
@@ -200,6 +203,8 @@ def end(db: DB, owner: str) -> dict:
         reveal(db, owner)
         s = get(db, owner)
     db.set_kv(_key(owner), None)
+    from ..core import events
+    events.on_lesson_end(db, s)
     if s.get("join_code"):
         db.set_kv(f"school:livecode:{s['join_code']}", None)
     h = s["history"]
@@ -258,6 +263,8 @@ def handle_utterance(db: DB, owner: str, text: str, lang: str = "en", class_hint
         if t["misconceptions"]:
             m = t["misconceptions"][0]
             say += (f" {len(m['who'])} ne yeh galti ki: {m['name'].lower()}. " if hi else f" {len(m['who'])} showed this misconception: {m['name'].lower()}. ") + (live.get("remedy") or "")
+        if live.get("advice"):
+            say += " " + live["advice"]["say"]
         return {"say": say, "live": live}
     if NEXT_RE.search(text):
         live = next_question(db, owner)

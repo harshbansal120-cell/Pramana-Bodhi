@@ -44,7 +44,7 @@ LESSON_LANGS = LANGS + ("ta", "bn", "mr", "te")   # a lesson can switch to these
 _log = logging.getLogger("pramana.agent")
 COMMON_ACTIONS = ("slower", "faster", "navigate", "chitchat", "clarify", "ui_action")
 ACTIONS = {
-    "student": ("answer", "start_topic", "explain", "repeat", "simpler", "hint", "why", "show_solution", "dont_know", "example",
+    "student": ("answer", "start_topic", "explain", "teach_back", "repeat", "simpler", "hint", "why", "show_solution", "dont_know", "example",
                 "set_language", "doubt", "progress", "speech_practice", "speech_attempt", "stop", *COMMON_ACTIONS),
     "teacher": ("class_question", "student_report", "practice_set", "oral_assessment", "load_demo", "read_messages",
                 "message_parent", "speech_report", "record_voice", "add_phrase", "remove_phrase", "list_phrases",
@@ -55,8 +55,8 @@ ACTIONS = {
 for _r, _extra in SV.ACTIONS.items():          # classroom management actions (school layer)
     ACTIONS[_r] = (*ACTIONS[_r], *_extra)
 VIEWS = {
-    "student": ("lesson", "mastery", "practice", "tutor", "speaking", "lab", "today", "modes"),
-    "teacher": ("home", "studio", "heatmap", "misconceptions", "practice", "student", "library", "evaluation", "voices", "classroom", "classmode", "modes"),
+    "student": ("lesson", "mastery", "practice", "tutor", "speaking", "lab", "today", "modes", "journey"),
+    "teacher": ("home", "studio", "heatmap", "misconceptions", "practice", "student", "library", "evaluation", "voices", "classroom", "classmode", "modes", "copilot"),
     "parent": ("home", "report"),
 }
 VOICE_OPS = ("use_for_subject", "delete_voice", "speak_slower", "speak_faster")
@@ -166,7 +166,7 @@ appear in it exactly as written. Be encouraging, concrete and free of jargon: de
 ("adds the bottom numbers of fractions"), not technical labels. Many parents are not confident in maths or English, \
 so match their language and keep it simple.
 Actions:
-- child_question: anything about how the child is doing, what they are learning, mistakes, time spent, what the \
+- child_question (use state.child.this_week for "what did my child learn this week"): anything about how the child is doing, what they are learning, mistakes, time spent, what the \
 teacher has flagged, and HOW the child learns and thinks (use state.child.how_child_learns: what helps them learn, \
 their thinking patterns, what they understand and where they get stuck). Answer in `say`.
 - home_activities: how they can help at home. Suggest one or two concrete activities from the snapshot's \
@@ -280,6 +280,8 @@ def _role_rules(role: str, text: str, snapshot: dict) -> dict:
             return _empty_plan("clarify", reply_language=lang)
         if re.search(r"how am i doing|my progress|progress|kaisa chal|kitna seekh|mastery|प्रगति", low):
             return _empty_plan("progress", reply_language=lang)
+        if snapshot.get("lesson_active") and re.search(r"let me explain|main samjhaun|main samjhata|main samjhati|apne shabdon mein|in my own words", low):
+            return _empty_plan("teach_back", reply_language=lang)
         if snapshot.get("lesson_active") and re.search(r"(phir se|dobara|again|properly|achhe se|picture|diagram|tasveer|kahani|story|visual|"
                                                         r"draw|chitra|samajh nahi aa raha).*(samjha|explain|sikha|batao|dikhao|teach)|"
                                                         r"(samjha|explain|teach|sikha)\w*.*(picture|diagram|story|kahani|properly|again|phir se|dobara|visual)", low):
@@ -672,6 +674,10 @@ def _student(db: DB, sid: str, text: str, alternatives: list[str], plan: dict, s
         db.set_kv(_speech_key(sid), None)          # moving on from speaking practice
     lesson = S.Lesson(db, sid)
     args = {**plan}
+    if a == "explain":                          # "explain this like I'm in Class 5"
+        g = re.search(r"(?:class|kaksha|grade)\s*(\d{1,2})", text.lower())
+        if g:
+            args["grade"] = int(g.group(1))
     reply = lesson.act(a, args, text, None, alternatives or None)
     lang = reply.get("lang", "en")
     reply = _flavour_reply(db, sid, reply, _persona_for(db, "maths"), greeting=a == "start_topic")
@@ -1085,6 +1091,8 @@ def handle(db: DB, role: str, user_id: str, text: str, *, alternatives: list[str
         snap = tools.student_snapshot(db, user_id)
         try:
             snap["school"] = SI.student_school_snapshot(db, user_id)
+            from ..core import state as CS
+            snap["learning_state"] = CS.brief(db, user_id)       # the Intelligence Core's shared view of this student
         except Exception:
             pass
         snap["screen_actions"] = screen_actions or []
@@ -1107,6 +1115,8 @@ def handle(db: DB, role: str, user_id: str, text: str, *, alternatives: list[str
         try:
             from ..school import store as SST
             snap["classes"] = [{"name": c["name"], "students": c["n_students"]} for c in SST.list_classes(db, user_id)][:10]
+            from ..core import copilot as CP
+            snap["recommendations"] = [r["text"] for r in CP.recommendations(db)][:3]
         except Exception:
             pass
         snap["screen_actions"] = screen_actions or []
@@ -1128,6 +1138,8 @@ def handle(db: DB, role: str, user_id: str, text: str, *, alternatives: list[str
             try:
                 snap["school"] = SI.student_school_snapshot(db, child_id)
                 snap["how_child_learns"] = _how_child_learns(db, child_id)
+                from ..core import parent as CPB
+                snap["this_week"] = CPB.weekly(db, child_id, "en")
             except Exception:
                 pass
         state = {"child": snap, "other_children": [k["name"] for k in kids if k["id"] != child_id],

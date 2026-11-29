@@ -122,7 +122,9 @@ function StudentDetail({ id, onClose }) {
   const [ins, setIns] = useState(null)
   const [why, setWhy] = useState(null)
   const [prof, setProf] = useState(null)
+  const [led, setLed] = useState(null)
   useEffect(() => {
+    api.get(`/api/core/students/${id}/ledger`).then(setLed).catch(() => {})
     api.get(`/api/school/students/${id}/profile`).then(setProf).catch(() => {})
     api.get(`/api/guru/teacher/students/${id}`).then(setD)
     api.get(`/api/guru/teacher/students/${id}/insight`).then(setIns).catch(() => {})
@@ -142,6 +144,13 @@ function StudentDetail({ id, onClose }) {
               <span className="tag">{prof.homework.filter((h) => h.overdue).length} overdue</span>
             </div>
             {prof.risk.reasons.length > 0 && <ul className="small">{prof.risk.reasons.map((r, i) => <li key={i}>{r}</li>)}</ul>}
+            {led && (<>
+              <h4>Evidence ledger <small className="muted">demonstrated · difficulty · suspected (not verified) · not assessed</small></h4>
+              <div className="row wrap">{led.standing.filter((s) => s.standing !== 'not assessed').map((s) => (
+                <span key={s.concept_id} className={`tag ledger-${s.standing.split(' ')[0]}`} title={s.latest || ''}>{s.name}: {s.standing}</span>
+              ))}</div>
+              {led.entries.slice(0, 5).map((e, i) => <p key={i} className="small muted">{e.date} · {e.observation}</p>)}
+            </>)}
             <h4>Learning signals by topic</h4>
             <table className="table"><thead><tr><th>Topic</th><th>Accuracy</th><th>Procedure</th><th>Concept</th><th>Retention</th><th>Resp. time</th><th>Hints</th></tr></thead>
               <tbody>{prof.signals.map((x) => (

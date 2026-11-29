@@ -76,6 +76,10 @@ T = {  # phrasebook: key -> (English, Hinglish)
     "transfer_ok": ("It works in a new setting too, so this is real understanding. ", "Nayi jagah par bhi chal gaya, yeh asli samajh hai. "),
     "retry_mistake": ("{invite} ", "{invite} "),
     "your_turn": ("Your turn: ", "Ab tumhari baari: "),
+    "how_sure": (" Before you answer: are you sure, somewhat sure, or guessing?", " Jawab se pehle batao: pakka, thoda pakka, ya tukka?"),
+    "teachback": ("Before we move on: ", "Aage badhne se pehle: "),
+    "teachback_ok": ("Wonderful, you really understand it. ", "Bahut badhiya, tumhe sach mein samajh aa gaya. "),
+    "teachback_partly": ("Good effort. ", "Achhi koshish. "),
     "lang_switched": ("Switching language. We are still on {concept}: ", "Bhasha badal rahe hain. Hum abhi bhi {concept} par hain: "),
     "progress_none": ("We haven't practised anything yet. Tell me what you'd like to learn.",
                       "Abhi tak humne kuch practice nahi kiya. Batao kya seekhna hai?"),
@@ -323,21 +327,71 @@ class Lesson:
         except Exception:
             return None
 
-    def explain(self) -> dict:
-        """'Phir se samjhao', 'explain with a picture': teach the concept again, step by step, then back to the question."""
+    def explain(self, grade: int | None = None) -> dict:
+        """'Phir se samjhao', 'I still don't get it': each time, a DIFFERENT approach (analogy -> picture -> worked example
+        with guided practice -> hands-on experiment), and the next unseen question measures which one actually helped."""
         concept = self.s.get("concept")
         if not concept:
             return self._reply(_t("progress_none", self.lang))
-        card = self._card(concept)
-        pr = self.problem
-        if not pr or self.s.get("phase") == "done":
-            pr = self._new_problem(concept, 1)
-            self.s["phase"] = "answer"
-        said = teach.spoken_summary(card, max_steps=6) if card else curriculum.BY_ID[concept]["summary"]
-        q = _t("your_turn", self.lang) + pr.text
-        return self._reply(said + " " + q, [{"lane": "illustrative", "text": said, "label": "Guru explains" if self.lang == "en" else "Guru samjhaate hain"},
-                                             {"lane": "question", "text": q, "label": ""}],
-                           move={"action": "explain"}, extra={"teach": card})
+        chain = self.s.setdefault("explain_chain", {})
+        n = chain.get(concept, 0)
+        chain[concept] = n + 1
+        approach = ["analogy", "visual", "procedural"][n % 3]
+        lang = self.lang
+        if grade:
+            from ..core import materials
+            card = materials.at_level(concept, int(grade), lang, self.s.get("context") or "kitchen", seed=self.s.get("turns", 0))
+        else:
+            card = self._card(concept)
+        extra = {"teach": card, "approach": approach}
+        trigger = self.problem
+        if approach == "analogy":
+            ctx = [c for c in ("market", "cricket", "kitchen", "farm") if c != self.s.get("context")][n % 3]
+            said = (contexts.analogy(concept, ctx, lang) or "") + " " + (teach.spoken_summary(card, 2) if card else "")
+        elif approach == "visual":
+            said = ("Dekho, tasveer se: " if lang != "en" else "Let me show you instead: ") + (teach.spoken_summary(card, 4) if card else "")
+            demo = P.Problem.from_dict(card["demo"]) if card and card.get("demo") else None
+            extra["visual"] = interventions.visual(demo) if demo else None
+        else:
+            demo = P.make(concept, 1, "neutral", lang, self.rng)
+            said = ("Ek hal kiya hua udaharan: " if lang != "en" else "Here is a worked example: ") + demo.text + " " + P.solution(demo, lang)
+        if n >= 2:                                         # words were not enough: an interactive experiment
+            from . import experiments
+            extra["experiment"] = experiments.create(self.db, self.sid, concept=concept, lang=lang)
+        pr = self._new_problem(concept, 1)
+        self.s["phase"] = "answer"
+        if trigger:
+            extra.update(self._trial({"analogy": "analogy", "visual": "visual", "procedural": "procedural"}[approach], trigger, pr))
+        q = (" Ab saath mein: " if lang != "en" else " Now together: ") + pr.text if approach == "procedural" else " " + _t("your_turn", lang) + pr.text
+        return self._reply(said.strip() + q, [{"lane": "illustrative", "text": said.strip(), "label": "Guru explains" if lang == "en" else "Guru samjhaate hain"},
+                                               {"lane": "question", "text": q.strip(), "label": ""}],
+                           move={"action": "explain", "approach": approach}, extra=extra)
+
+    def teach_back(self) -> dict:
+        """'Let me explain it': the student explains the current concept in their own words."""
+        from ..core import teachback as TB
+        concept = self.s.get("concept")
+        if not concept or concept not in TB.IDEAS:
+            return self._reply(_t("progress_none", self.lang))
+        self.s["phase"] = "teachback"
+        self.s["after_teachback"] = "stay"
+        return self._reply(TB.prompt(concept, self.lang), move={"action": "teach_back"})
+
+    def _on_teachback(self, text: str) -> dict:
+        from ..core import teachback as TB
+        concept = self.s["concept"]
+        lang = self.lang
+        r = TB.evaluate(self.db, self.sid, concept, text, lang=lang)
+        head = (_t("teachback_ok", lang) if r["understands"] == "yes" else _t("teachback_partly", lang)) + r["feedback"] + " "
+        stay = self.s.pop("after_teachback", None) == "stay"
+        self.s["phase"] = "answer"
+        if stay or r["understands"] == "not yet":
+            pr = self._new_problem(concept, 2)
+            q = _t("try", lang) + pr.text
+            return self._reply(head + q, move={"action": "teach_back_result", "score": r["score"]}, extra={"teachback": r})
+        reply = self._next_item(head, None, {"action": "teach_back_result", "score": r["score"]})
+        reply["teachback"] = r
+        return reply
 
     def turn(self, text: str, asr_confidence: float | None = None, alternatives: list[str] | None = None) -> dict:
         if not self.s.get("concept"):
@@ -356,6 +410,8 @@ class Lesson:
             return self._on_confirm(text)
         if phase == "explain":
             return self._on_explain(text)
+        if phase == "teachback":
+            return self._on_teachback(text)
         return self._on_attempt(text, asr_confidence, alternatives)
 
     # ---- structured entry point for the voice agent
@@ -396,6 +452,8 @@ class Lesson:
                 return self._on_confirm(answer_text)
             if phase == "explain":
                 return self._on_explain(answer_text)
+            if phase == "teachback":
+                return self._on_teachback(text)
             return self._on_attempt(answer_text, asr_confidence, alternatives)
         if action in ("repeat", "simpler", "hint", "why", "stop") and self.s.get("concept"):
             return self._handle_intent(action, None, text)
@@ -415,7 +473,9 @@ class Lesson:
         if action == "progress":
             return self._progress()
         if action == "explain":
-            return self.explain()
+            return self.explain(args.get("grade"))
+        if action == "teach_back":
+            return self.teach_back()
         if action == "doubt":
             return self._aside(args.get("say") or "", kind="doubt")
         return self._aside(args.get("say") or "", kind=action, navigate=args.get("view"))
@@ -574,7 +634,7 @@ class Lesson:
         if move["action"] not in ("confirm_number", "ask_repeat"):
             self._observe(concept, ev, pr.difficulty)
             src = "transfer" if self.s.get("transfer_fp") == pr.params else "lesson"
-            attempts.record(self.db, self.sid, pr, ev, src, text, lang)
+            attempts.record(self.db, self.sid, pr, ev, src, text, lang, _stated_confidence(text))
             if ev.kind in attempts.ANSWER_KINDS:
                 res = interventions.close_trial(self.db, self.sid, pr, ev.kind == "correct")
                 if res:
@@ -680,6 +740,13 @@ class Lesson:
             if self.s.get("transfer_fp") and self.problem and self.problem.params == self.s["transfer_fp"]:
                 prefix += _t("transfer_ok", lang)
                 self.s["transfer_fp"] = None
+            from ..core import teachback as TB
+            if concept in TB.IDEAS and not self.s.get("teachback_done", {}).get(concept):
+                # teach-back: can they explain it, not just compute it?
+                self.s.setdefault("teachback_done", {})[concept] = True
+                self.s["phase"] = "teachback"
+                say = prefix + _t("teachback", lang) + TB.prompt(concept, lang)
+                return self._reply(say, move={"action": "teach_back", "why": "check understanding, not memorisation"})
             nxt_concepts = [c for c in self.graph.children[concept] if self.model.readiness(c, self.t) > 0.5] or \
                            [c for c in self.graph.ids if self.model.p_now(c, self.t) < 0.85 and c != concept]
             if nxt_concepts:
@@ -698,6 +765,9 @@ class Lesson:
         pr = self._new_problem(concept)
         self.s["phase"] = "answer"
         q = _t("try", lang) + pr.text
+        self.s["asked_n"] = self.s.get("asked_n", 0) + 1
+        if self.s["asked_n"] % 3 == 0:                       # confidence-based assessment, every third question
+            q += _t("how_sure", lang)
         return self._reply(prefix + q, lanes(None, None, prefix + q, lang), ev=ev, move=move)
 
     def _probe(self, ev: Evidence, move: dict, phase: str) -> dict:
@@ -843,6 +913,20 @@ class Lesson:
             say = _t("revisit", lang, concept=_name(concept), prev=_name(rc)) + " " + _t("try", lang) + nxt.text
             return self._reply(say, move={"action": "revisit", "concept": rc})
         return self._show_and_move_on(ev, {"action": "show_solution"})
+
+
+def _stated_confidence(text: str) -> float | None:
+    """'I'm sure it's 50' / 'shayad 25' / 'guessing, 100' -> stated confidence (evidence, not mastery)."""
+    low = f" {(text or '').lower()} "
+    if re.search(r"\b(guess|guessing|tukka|andaaza|no idea)\b", low):
+        return 0.25
+    if re.search(r"\b(not sure|not confident|pakka nahi|pata nahi)\b", low):
+        return 0.35
+    if re.search(r"\b(somewhat|maybe|shayad|i think|lagta|thoda pakka|probably)\b", low):
+        return 0.55
+    if re.search(r"\b(sure|pakka|definitely|confident|100 percent|bilkul)\b", low):
+        return 0.9
+    return None
 
 
 def _named(updates: list[dict]) -> list[dict]:

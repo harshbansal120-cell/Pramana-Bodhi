@@ -26,12 +26,15 @@ def record(db: DB, student_id: str, pr: Problem, ev: Evidence, source: str, resp
     memory.ensure(db)
     if confidence is None:
         confidence = 0.1 if ev.kind == "dont_know" else STATED_CONFIDENCE["hedged" if ev.hedged else "plain"]
-    return db.x(
+    rid = db.x(
         "INSERT INTO guru_attempts(student_id, ts, concept_id, kind, context, difficulty, evidence, correct, hedged, confidence, "
         "fingerprint, probe_for, source, question, response, heard, matches, lang) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
         (student_id, time.time(), pr.concept, pr.kind, pr.context, pr.difficulty, ev.kind, int(ev.kind == "correct"),
          int(ev.hedged), confidence, fingerprint(pr), pr.probe_for, source, pr.text, response, ev.heard,
          json.dumps(sorted(set(ev.matches) | set(ev.reasoning))), lang))
+    from ..core import events                   # milestones and shared state, for every source of evidence
+    events.on_evidence(db, student_id, pr.concept, ev.kind == "correct", source)
+    return rid
 
 
 def rows(db: DB, student_id: str, concept: str | None = None, source: str | None = None, limit: int = 2000) -> list[dict]:

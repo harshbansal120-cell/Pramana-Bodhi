@@ -150,7 +150,8 @@ def _numbers_ok(text: str, allowed: set[str]) -> bool:
     return all(n in allowed for n in NUM.findall(text))
 
 
-def creative(concept: str, lang: str, context: str, style: str | None, misconception: str | None, seed: int | None = None) -> dict:
+def creative(concept: str, lang: str, context: str, style: str | None, misconception: str | None, seed: int | None = None,
+             grade: int | None = None) -> dict:
     """A model-written, more playful version on the SAME computed numbers and visuals. Falls back to `designed`."""
     base = designed(concept, lang, context, misconception, seed)
     if not llm.available("agent"):
@@ -166,6 +167,7 @@ def creative(concept: str, lang: str, context: str, style: str | None, misconcep
                       json.dumps({"concept": curriculum.BY_ID[concept]["name"], "setting": context, "learns_best_from": style,
                                   "language": "Hinglish (Hindi in Roman script)" if lang in ("hi", "hinglish") else "simple Indian English",
                                   "addresses_misconception": M.BY_ID[misconception].belief if misconception in M.BY_ID else None,
+                                  "explain_at_level": f"Class {grade}: use words and sentence length a Class {grade} child understands" if grade else None,
                                   "steps": [s["say"] for s in base["steps"]]}, ensure_ascii=False),
                       llm.obj(steps=llm.arr(llm.STR)), max_tokens=900, cache=True)
         texts = out.get("steps") or []

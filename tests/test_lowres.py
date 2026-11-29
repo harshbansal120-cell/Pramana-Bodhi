@@ -161,3 +161,56 @@ def test_twiml_rendering():
     xml = ivr.twiml({"say": "Hi", "speak": "Hi & bye", "lang": "en", "expect": {"digits": 4, "speech": False}, "end": False}, "https://x/api/ivr/twilio")
     assert "<Gather" in xml and 'numDigits="4"' in xml and "Hi &amp; bye" in xml
     assert "<Hangup/>" in ivr.twiml({"say": "Bye", "speak": "Bye", "lang": "en", "expect": None, "end": True}, "u")
+
+
+# --------------------------------------------------------------------------- group practice, joining the class, offline extras
+
+from pramana.school import groups  # noqa: E402
+
+
+def test_group_practice_takes_turns_and_saves_each_student_separately(db, klass):
+    t, c = klass
+    roster = c["students"]
+    g = groups.handle_utterance(db, "dev1", "Group mein Aarav, Diya aur Kabir hain, fractions practice karo", roster)
+    assert [m["name"] for m in g["members"]] == ["Aarav Sharma", "Diya Patel", "Kabir Rao"] and g["current"]["name"] == "Aarav Sharma"
+    for expect_next in ("Diya Patel", "Kabir Rao", "Aarav Sharma"):
+        pr = P.Problem.from_dict(groups.get(db, "dev1")["problem"])
+        r = groups.handle_utterance(db, "dev1", str(pr.answer), roster)
+        assert r["current"]["name"] == expect_next and r["correct"]
+    for m in roster[:3]:
+        n = db.one("SELECT COUNT(*) AS n FROM guru_attempts WHERE student_id=? AND source='group'", (m["id"],))["n"]
+        assert n == 1                                    # one answer each, under their own profile
+    r = groups.handle_utterance(db, "dev1", "group khatam", roster)
+    assert r["ended"] and "own profile" in r["say"]
+
+
+def test_short_individual_assessment_ends_after_each_student_answers(db, klass):
+    t, c = klass
+    members = c["students"][:2]
+    groups.start(db, "dev2", members, "m-pct", "assessment", per_student=2)
+    r = None
+    for _ in range(4):
+        pr = P.Problem.from_dict(groups.get(db, "dev2")["problem"])
+        r = groups.answer(db, "dev2", str(pr.answer))
+    assert r["done"] and all(x["score"] == 2 for x in r["summary"])
+
+
+def test_group_tablet_joins_the_teachers_classroom_session(db, klass):
+    t, c = klass
+    live = live_class.start(db, t["id"], "m-pct", c["id"])
+    joined = live_class.join(db, live["join_code"])
+    assert joined["question"] == live["question"]
+    pr = P.Problem.from_dict(live_class.get(db, t["id"])["problem"])
+    live_class.record(db, t["id"], "group 3", str(pr.answer))
+    assert live_class.tally(live_class.get(db, t["id"]))["correct"] == 1
+    live_class.end(db, t["id"])
+    with pytest.raises(KeyError):
+        live_class.join(db, live["join_code"])
+
+
+def test_offline_pack_has_quiz_cached_doubts_and_roster(db, klass):
+    t, c = klass
+    pk = offline.pack(db, class_id=c["id"], concepts=["m-frac-div"], per_concept=3, seed=1)
+    k = pk["concepts"][0]
+    assert len(k["quiz"]) == 5 and k["faq"] and any("why" in f["keys"] for f in k["faq"])
+    assert len(pk["roster"]) == 4 and "media" in pk

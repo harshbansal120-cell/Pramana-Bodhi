@@ -351,15 +351,20 @@ SPEECH_REPORT_RE = re.compile(r"(pronunc|fluency|speaking|bolne|uchchar|उच�
                               r"(class|bachch|students|kaun).*(pronunc|fluency|speaking|bolte|uchchar|उच्चारण)", re.I)
 
 
+_STOP = {"the", "a", "an", "to", "ko", "karo", "kar", "do", "for", "on", "this", "is", "of", "in", "and", "my", "me", "please", "ke", "ki",
+         "ka", "liye", "se", "mein", "hai", "open", "start", "shuru"}
+
+
 def _screen_match(text: str, actions: list[dict]) -> tuple[str, str] | None:
-    """Rules fallback for screen actions: the action whose label/keywords share the most words with the utterance."""
-    words = set(re.findall(r"[\w\u0900-\u097F]+", text.lower()))
+    """Rules fallback for screen actions: the action whose label/keywords share the most meaningful words with the utterance."""
+    words = set(re.findall(r"[\w\u0900-\u097F]+", text.lower())) - _STOP
     best, score = None, 0.0
     for a in actions or []:
-        keys = set(re.findall(r"[\w\u0900-\u097F]+", " ".join([a.get("label", ""), *a.get("keywords", [])]).lower())) - {"the", "a", "to", "ko", "karo"}
-        if not keys:
+        keys = set(re.findall(r"[\w\u0900-\u097F]+", " ".join([a.get("label", ""), *a.get("keywords", [])]).lower())) - _STOP
+        hit = len(words & keys)
+        if not keys or hit < 2:              # two meaningful words in common, so loose sentences do not trigger actions
             continue
-        sc = len(words & keys) / len(keys)
+        sc = hit / min(len(keys), 4)
         if sc > score:
             best, score = a, sc
     return (best["id"], text) if best and score >= 0.5 else None

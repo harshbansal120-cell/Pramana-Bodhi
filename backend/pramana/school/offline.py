@@ -14,7 +14,7 @@ import random
 import time
 
 from ..db import DB
-from ..guru import attempts, curriculum, memory, misconceptions as M, problems as P, teach
+from ..guru import attempts, contexts, curriculum, memory, misconceptions as M, problems as P, teach
 from ..guru.diagnosis import classify
 from ..guru.spoken import fmt
 from ..service import load_model, save_updates, today
@@ -40,6 +40,23 @@ def _problem_entry(pr: P.Problem, lang: str) -> dict:
             "hint": P.hint(pr, lang), "solution": P.solution(pr, lang), "difficulty": pr.difficulty}
 
 
+def faq(concept: str, lang: str) -> list[dict]:
+    """Cached answers to the doubts students ask most, so 'why?' and 'what is...?' still work offline."""
+    hi = lang in ("hi", "hinglish")
+    info = curriculum.BY_ID[concept]
+    out = [{"keys": ["what", "kya", "meaning", "matlab", "hota", "define", "means"], "q": f"What is {info['name'].lower()}?", "a": info["summary"]},
+           {"keys": ["why", "kyun", "kyon", "how come", "reason"], "q": "Why does this work?",
+            "a": contexts.analogy(concept, "neutral", lang) or info["summary"]}]
+    for ctx in ("cricket", "market", "kitchen", "farm"):
+        an = contexts.analogy(concept, ctx, lang)
+        if an:
+            out.append({"keys": [ctx, contexts.CONTEXTS[ctx]["label"].lower(), "example", "udaharan"], "q": f"{contexts.CONTEXTS[ctx]['label']} example", "a": an})
+    for m in M.for_kind(P.KIND[concept]):
+        out.append({"keys": [w for w in m.name.lower().split() if len(w) > 3] + ["mistake", "galti", "wrong"],
+                    "q": ("Galti: " if hi else "Common mistake: ") + m.name, "a": f"{m.belief}. " + (m.activity or "")})
+    return out
+
+
 def pack(db: DB, student_id: str | None = None, class_id: str | None = None, concepts: list[str] | None = None,
          per_concept: int = 12, lang: str | None = None, seed: int | None = None) -> dict:
     ensure(db)
@@ -58,17 +75,54 @@ def pack(db: DB, student_id: str | None = None, class_id: str | None = None, con
             pr = P.make(cid, 1 + i * 3 // per_concept, "neutral", lang, rng, avoid=avoid)
             avoid.append(pr.params)
             probs.append(_problem_entry(pr, lang))
+        quiz, qavoid = [], list(avoid)
+        for i in range(5):                                   # a short offline quiz, separate from practice items
+            pr = P.make(cid, 2, "neutral", lang, rng, avoid=qavoid)
+            qavoid.append(pr.params)
+            quiz.append(_problem_entry(pr, lang))
         out.append({"id": cid, "name": curriculum.BY_ID[cid]["name"], "topic": curriculum.BY_ID[cid]["topic"],
                     "summary": curriculum.BY_ID[cid]["summary"], "card": teach.designed(cid, lang, "kitchen", seed=seed),
-                    "problems": probs})
+                    "problems": probs, "quiz": quiz, "faq": faq(cid, lang)})
     roster = store.roster(db, class_id) if class_id else ([{"id": student_id, "name": st["name"]}] if student_id else [])
-    content = []
+    content, media = [], []
     for c in (store.content_for_class(db, class_id) if class_id else store.content_for_student(db, student_id) if student_id else [])[:10]:
         if c.get("source_id"):
             units = db.q("SELECT text FROM units WHERE source_id=? AND kind!='figure' ORDER BY order_idx LIMIT 60", (c["source_id"],))
             content.append({"id": c["id"], "title": c["title"], "kind": c["kind"], "text": [u["text"] for u in units]})
+        if c.get("file_path"):
+            from pathlib import Path
+
+            from .. import config
+
+            f = Path(c["file_path"])
+            if f.exists() and f.parent.resolve() == config.RAW.resolve():
+                media.append({"content_id": c["id"], "title": c["title"], "kind": c["kind"], "url": f"/files/raw/{f.name}",
+                              "bytes": f.stat().st_size})
+        for r in db.q("SELECT image_path FROM units WHERE source_id=? AND image_path IS NOT NULL LIMIT 40", (c.get("source_id"),)) if c.get("source_id") else []:
+            media.append({"content_id": c["id"], "kind": "image", "url": f"/api/offline/image?path={r['image_path']}", "bytes": None})
     return {"version": PACK_VERSION, "generated_at": time.time(), "lang": lang, "student_id": student_id, "class_id": class_id,
-            "roster": roster, "concepts": out, "content": content}
+            "roster": [{"id": r["id"], "name": r["name"], "language": r.get("language")} for r in roster], "concepts": out,
+            "content": content, "media": media}
+
+
+def compressed_image(path: str, width: int = 800) -> bytes:
+    """A slide or page render as a small JPEG, for low-data offline downloads."""
+    from io import BytesIO
+    from pathlib import Path
+
+    from PIL import Image
+
+    from .. import config
+
+    f = (config.DATA / path).resolve()
+    if config.DATA.resolve() not in f.parents or not f.is_file():
+        raise KeyError(path)
+    with Image.open(f) as im:
+        im = im.convert("RGB")
+        im.thumbnail((width, width * 2))
+        buf = BytesIO()
+        im.save(buf, "JPEG", quality=60, optimize=True)
+    return buf.getvalue()
 
 
 def sync(db: DB, responses: list[dict]) -> dict:

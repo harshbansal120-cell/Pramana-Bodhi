@@ -12,6 +12,7 @@ import Today from './pages/Today.jsx'
 import Classroom from './pages/Classroom.jsx'
 import ClassMode from './pages/ClassMode.jsx'
 import Modes, { currentDevice } from './pages/Modes.jsx'
+import { offlineRoster } from './offline/store.js'
 import Teacher from './pages/Teacher.jsx'
 import Parent from './pages/Parent.jsx'
 import VoiceHome from './pages/VoiceHome.jsx'
@@ -282,6 +283,7 @@ export default function App() {
   const [childId, setChildId] = useState(null)
   const [refreshKey, setRefreshKey] = useState(0)
   const [labFocus, setLabFocus] = useState(null)       // e.g. an experiment Guru offered during the lesson
+  const [modesIntent, setModesIntent] = useState(null) // a mode command said on another screen, run on the Modes page
   const role = session?.role
   const user = session?.user
 
@@ -333,7 +335,22 @@ export default function App() {
   useEffect(() => {
     if (!role) return undefined
     const nav = NAV[role].map(([id, label, hint]) => ({ id: `go_${id}`, label: `Open ${label}`, keywords: [...label.toLowerCase().split(' '), ...hint.toLowerCase().split(/[ ,]+/)], run: () => setPage(id) }))
+    // the four low-resource modes, from any screen
+    const mode = (id) => (args) => { setPage('modes'); setTimeout(() => setModesIntent({ id, args, n: Date.now() }), 60) }
+    const modes = [
+      { id: 'classroom_mode', label: 'Start classroom mode on this screen for the whole class', keywords: ['classroom', 'mode', 'projector', 'whole', 'class'], run: () => setPage('classmode') },
+      { id: 'shared_device_on', label: 'Set up this tablet as a shared device for a class', keywords: ['shared', 'tablet', 'device', 'setup'], run: mode('shared_device_on') },
+      { id: 'group_practice', label: 'Start group practice: students take turns on this tablet', keywords: ['group', 'practice', 'turns', 'together', 'toli'], run: mode('group_practice') },
+      { id: 'group_test', label: 'Give each student a short test in turn', keywords: ['test', 'each', 'student', 'assessment', 'turn'], run: mode('group_test') },
+      { id: 'join_class', label: "Join the teacher's class session with a code", keywords: ['join', 'session', 'code', 'class'], run: mode('join_class') },
+      { id: 'offline_download', label: 'Download lessons for offline use', keywords: ['download', 'offline', 'lessons', 'internet'], run: mode('offline_download') },
+      { id: 'offline_practice', label: 'Practise offline on a topic', keywords: ['offline', 'practice', 'practise'], run: mode('offline_practice') },
+      { id: 'offline_quiz', label: 'Take an offline quiz', keywords: ['offline', 'quiz', 'test'], run: mode('offline_quiz') },
+      { id: 'offline_sync', label: 'Sync offline answers now', keywords: ['sync', 'offline', 'answers', 'upload'], run: mode('offline_sync') },
+      { id: 'phone_call', label: 'Try basic phone mode (a simulated phone call)', keywords: ['phone', 'call', 'ivr', 'basic', 'mobile'], run: mode('phone_call') },
+    ]
     const extra = [
+      ...modes,
       { id: 'sign_out', label: 'Sign out or switch user', keywords: ['sign', 'out', 'logout', 'switch', 'user'], run: () => document.querySelector('.student-box .ghost:last-child')?.click() },
       { id: 'voice_off', label: 'Stop speaking aloud (mute Guru)', keywords: ['mute', 'quiet', 'chup', 'stop', 'speaking'], run: () => agent.setVoiceOut(false) },
       { id: 'voice_on', label: 'Speak aloud again (unmute Guru)', keywords: ['unmute', 'speak', 'aloud', 'bolo'], run: () => agent.setVoiceOut(true) },
@@ -347,6 +364,13 @@ export default function App() {
     const re = /(main|mai|i am|i'm|this is)\s+\w+\s*(hoon|hun|here)?$|\w+\s+(ki|ka|ke)\s+(baari|turn)|^(switch to|now it'?s)\s+\w+|next student|agla (student|bachcha)|\w+'?s turn/i
     return agent.registerGlobalHandler((text) => {
       if (!re.test(text.trim())) return null
+      if (!navigator.onLine) {                     // offline: switch using the roster in the downloaded pack
+        const words = text.toLowerCase().split(/\s+/)
+        const st = offlineRoster().find((r) => words.includes(r.name.toLowerCase().split(' ')[0]))
+        if (!st) return Promise.resolve({ say: "I couldn't find that name in the downloaded class list." })
+        setTimeout(() => pick('student', { ...st, role: 'student', language: st.language || 'hinglish' }), 900)
+        return Promise.resolve({ say: `Okay, ${st.name}'s turn.` })
+      }
       return api.post(`/api/school/devices/${dev.id}/switch`, { text }).then((u) => {
         try { sessionStorage.setItem('pramana.autolive', '1') } catch { /* storage */ }
         setTimeout(() => pick('student', u), 900)
@@ -400,7 +424,7 @@ export default function App() {
           {page === 'classroom' && <Classroom user={user} refreshKey={refreshKey} agent={agent} />}
           {page === 'classmode' && <ClassMode owner={role === 'teacher' ? user.id : `device:${currentDevice()?.id || user.id}`} agent={agent} focus={focus}
             lang={user.language === 'en' ? 'en' : 'hinglish'} title={role === 'teacher' ? 'Classroom mode' : 'Group practice'} />}
-          {page === 'modes' && <Modes role={role} user={user} agent={agent} setPage={setPage} student={student}
+          {page === 'modes' && <Modes role={role} user={user} agent={agent} setPage={setPage} student={student} intent={modesIntent}
             onSwitchStudent={(u) => { try { sessionStorage.setItem('pramana.autolive', '1') } catch { /* storage */ } pick('student', u) }} />}
           {page === 'dashboard' && <Dashboard {...ctx} />}
           {page === 'speaking' && <Speaking {...ctx} agent={agent} />}

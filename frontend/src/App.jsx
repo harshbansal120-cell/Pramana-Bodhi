@@ -9,6 +9,8 @@ import Evaluation from './pages/Evaluation.jsx'
 import Guru from './pages/Guru.jsx'
 import Lab from './pages/Lab.jsx'
 import Today from './pages/Today.jsx'
+import Journey from './pages/Journey.jsx'
+import Copilot from './pages/Copilot.jsx'
 import Classroom from './pages/Classroom.jsx'
 import ClassMode from './pages/ClassMode.jsx'
 import Modes, { currentDevice } from './pages/Modes.jsx'
@@ -26,10 +28,10 @@ import { openLive } from './voice/geminiLive.js'
 // Three kinds of user. For each, the first page is a voice conversation; the dashboards are secondary
 // screens that the voice can open. The voice dock is on every page.
 const NAV = {
-  student: [['guru', 'Guru', 'Talk to your teacher'], ['today', 'Today', 'Homework, material, plan'], ['lab', 'Mind Lab', 'How you think and remember'], ['dashboard', 'My progress', 'Mastery and study plan'],
+  student: [['guru', 'Guru', 'Talk to your teacher'], ['today', 'Today', 'Homework, material, plan'], ['journey', 'My journey', 'Progress, gaps, revision'], ['lab', 'Mind Lab', 'How you think and remember'], ['dashboard', 'My progress', 'Mastery and study plan'],
     ['speaking', 'Speaking', 'Pronunciation and expression'], ['modes', 'Modes', 'Shared tablet, offline, phone'], ['practice', 'Practice', 'Quizzes and mock exams'],
     ['tutor', 'Doubts', 'Source-grounded chat']],
-  teacher: [['home', 'Assistant', 'Ask about your class'], ['classroom', 'Classroom', 'Classes, homework, attendance'], ['voices', 'My voice', 'Your voice and phrases for Guru'],
+  teacher: [['home', 'Assistant', 'Ask about your class'], ['classroom', 'Classroom', 'Classes, homework, attendance'], ['copilot', 'Copilot', 'Plans, reports, recommendations'], ['voices', 'My voice', 'Your voice and phrases for Guru'],
     ['teacher', 'Teacher Studio', 'Misconceptions, gaps, practice'], ['classmode', 'Classroom mode', 'One screen for the whole class'],
     ['modes', 'Low-resource modes', 'Shared, offline, phone'],
     ['library', 'Library', 'Sources and ingestion'], ['evaluation', 'Evaluation', 'Measured results']],
@@ -42,12 +44,12 @@ const ROLE_INFO = {
 }
 // agent `navigate.view` -> page
 const VIEW_PAGE = {
-  student: { lesson: 'guru', lab: 'lab', today: 'today', modes: 'modes', mastery: 'dashboard', practice: 'practice', tutor: 'tutor', speaking: 'speaking' },
-  teacher: { home: 'home', classroom: 'classroom', classmode: 'classmode', modes: 'modes', voices: 'voices', studio: 'teacher', heatmap: 'teacher', misconceptions: 'teacher', practice: 'teacher', student: 'teacher',
+  student: { lesson: 'guru', lab: 'lab', today: 'today', modes: 'modes', journey: 'journey', mastery: 'dashboard', practice: 'practice', tutor: 'tutor', speaking: 'speaking' },
+  teacher: { home: 'home', classroom: 'classroom', classmode: 'classmode', modes: 'modes', copilot: 'copilot', voices: 'voices', studio: 'teacher', heatmap: 'teacher', misconceptions: 'teacher', practice: 'teacher', student: 'teacher',
     library: 'library', evaluation: 'evaluation' },
   parent: { home: 'home', report: 'report' },
 }
-const PAGE_VIEW = { guru: 'lesson', lab: 'lab', today: 'today', classroom: 'classroom', classmode: 'classmode', modes: 'modes', dashboard: 'mastery', practice: 'practice', tutor: 'tutor', home: 'home', teacher: 'studio',
+const PAGE_VIEW = { guru: 'lesson', lab: 'lab', today: 'today', classroom: 'classroom', classmode: 'classmode', modes: 'modes', journey: 'journey', copilot: 'copilot', dashboard: 'mastery', practice: 'practice', tutor: 'tutor', home: 'home', teacher: 'studio',
   library: 'library', evaluation: 'evaluation', report: 'report', speaking: 'speaking', voices: 'voices' }
 
 function StudentForm({ onDone, onCancel, existing }) {
@@ -421,6 +423,8 @@ export default function App() {
           {page === 'guru' && <Guru {...ctx} agent={agent} />}
           {page === 'lab' && <Lab {...ctx} labFocus={labFocus} clearLabFocus={() => setLabFocus(null)} />}
           {page === 'today' && <Today {...ctx} agent={agent} refreshKey={refreshKey} focus={focus} />}
+          {page === 'journey' && <Journey student={student} agent={agent} refreshKey={refreshKey} />}
+          {page === 'copilot' && <Copilot user={user} agent={agent} focus={focus} refreshKey={refreshKey} />}
           {page === 'classroom' && <Classroom user={user} refreshKey={refreshKey} agent={agent} />}
           {page === 'classmode' && <ClassMode owner={role === 'teacher' ? user.id : `device:${currentDevice()?.id || user.id}`} agent={agent} focus={focus}
             lang={user.language === 'en' ? 'en' : 'hinglish'} title={role === 'teacher' ? 'Classroom mode' : 'Group practice'} />}
@@ -437,7 +441,7 @@ export default function App() {
           {page === 'evaluation' && <Evaluation />}
           {page === 'report' && <Parent user={user} childId={childId} setChildId={setChildId} />}
         </div>
-        <VoiceDock agent={agent} compact={['lab', 'classroom', 'modes'].includes(page) || !['guru', 'today', 'home', 'speaking', 'voices'].includes(page)}
+        <VoiceDock agent={agent} compact={['lab', 'classroom', 'modes', 'journey', 'copilot'].includes(page) || !['guru', 'today', 'home', 'speaking', 'voices'].includes(page)}
           placeholder={role === 'student' ? "…or type, e.g. 'I think 3/9 because 1 plus 2 is 3'" : role === 'teacher'
             ? '…or type, e.g. "kaun se bachche percentage mein kamzor hain?"' : '…or type, e.g. "How is my child doing?"'} />
       </main>

@@ -34,3 +34,17 @@
 .device-signin { display: grid; gap: 10px; justify-items: center; max-width: 640px; margin: 0 auto 16px; text-align: center; }
 .pulse { outline: 3px solid #f2a93b !important; outline-offset: 3px; transition: outline .3s; }
 .join-code { background: #211d3f; color: #fff; border-radius: 10px; padding: 6px 12px; font-size: 14px; } .join-code b { font-size: 22px; letter-spacing: .1em; margin-left: 6px; }
+
+/* journey, copilot, ledger */
+.next-goal { background: var(--accent-soft); border-color: #cfcbf2; }
+.next-goal h3 { font-size: 20px; margin: 2px 0; }
+.weeks { display: grid; gap: 4px; }
+.week .bar { height: 6px; }
+.tag.ledger-demonstrated { background: var(--good-soft); color: var(--good); }
+.tag.ledger-difficulty { background: var(--bad-soft); color: var(--bad); }
+.tag.ledger-suspected { background: var(--saffron-soft); color: var(--saffron); }
+.tag.ledger-partly { background: #eef5dc; color: #5b6d1f; }
+.ledger p { margin: 4px 0; }
+.lp-section { border-left: 3px solid var(--accent); padding: 4px 0 4px 10px; margin: 8px 0; }
+.lesson-plan h3 { margin-top: 12px; }
+.copilot textarea { width: 100%; }

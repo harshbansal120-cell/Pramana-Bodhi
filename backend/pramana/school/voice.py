@@ -45,6 +45,12 @@ PROMPT = {
 whether the child needs extra help. Answer in `say` from state.child.school only.""",
 }
 
+from ..core import voice as CV      # Intelligence Core commands share this voice layer   # noqa: E402
+
+for _r, _extra in CV.ACTIONS.items():
+    ACTIONS[_r] = (*ACTIONS[_r], *_extra)
+    PROMPT[_r] = PROMPT[_r] + "\n" + CV.PROMPT[_r]
+
 ATT_RE = re.compile(r"attendance|haziri|hazri|हाज़िरी|हाजिरी|present|absent|gairhazir|गैरहाज़िर|अनुपस्थित|उपस्थित", re.I)
 HOMEWORK_GIVE_RE = re.compile(r"(homework|home work|assignment|worksheet|quiz|test)\b.*\b(give|assign|set|create|bana|de do|dedo|do|due|for class)|"
                               r"(give|assign|set)\b.*\b(homework|assignment|worksheet)", re.I)
@@ -87,9 +93,9 @@ def rules_action(role: str, text: str, live: bool = False) -> str | None:
             return "study_today"
         if MY_HW_RE.search(text) and not re.search(r"\d", text):
             return "my_homework"
-    elif role == "parent" and PARENT_SCHOOL_RE.search(text):
+    elif role == "parent" and PARENT_SCHOOL_RE.search(text) and not CV.WEEKLY_P_RE.search(text):
         return "school_update"
-    return None
+    return CV.rules_action(role, text)
 
 
 # --------------------------------------------------------------------------- argument reading
@@ -167,6 +173,8 @@ def handle(db: DB, role: str, uid: str, action: str, text: str, lang: str, *, ch
     """Returns {say, navigate?, data?, pending?}. `pending` is stored by the brain for a spoken yes/no."""
     store.ensure(db)
     hi = lang != "en"
+    if action in CV.ACTIONS.get(role, ()):
+        return CV.handle(db, role, uid, action, text, lang, child_id)
     fn = globals().get(f"_{action}")
     if not fn:
         return {"say": "Sorry, I can't do that yet." if not hi else "Maaf kijiye, yeh abhi nahi kar sakti."}
@@ -471,6 +479,9 @@ def school_brief(school: dict | None, lang: str) -> str:
 
 def confirm(db: DB, uid: str, p: dict, hi: bool) -> dict:
     kind = p["kind"]
+    core = CV.confirm(db, uid, p, hi)
+    if core:
+        return core
     if kind == "school:enrol":
         if p.get("draft"):
             rows = db.get_kv(f"school:roster:{uid}") or []

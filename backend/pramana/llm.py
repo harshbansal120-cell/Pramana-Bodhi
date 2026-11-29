@@ -125,7 +125,53 @@ class _Google:
         raise LLMError(f"Gemini returned malformed JSON: {last}")
 
 
-_PROVIDERS = {"anthropic": _Anthropic, "google": _Google}
+class _Gnani:
+    """Gnani Evon (OpenAI-compatible chat completions at api.vachana.ai). Early-access; text only.
+
+    Use it for the voice brain with PRAMANA_AGENT=gnani:evon-v3.5. JSON is prompt-enforced and checked, like Gemini."""
+
+    URL = "https://api.vachana.ai/v1/chat/completions"
+
+    def __init__(self, model: str):
+        import httpx
+
+        from . import config
+
+        self.httpx = httpx
+        self.key = config.GNANI_API_KEY
+        self.model = model
+
+    def _chat(self, system: str, user: str, max_tokens: int) -> str:
+        r = self.httpx.post(self.URL, headers={"X-API-Key-ID": self.key, "Content-Type": "application/json"},
+                            json={"model": self.model, "max_tokens": max_tokens, "reasoning_effort": "none",
+                                  "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}]},
+                            timeout=30)
+        if r.status_code in (401, 403):
+            raise LLMUnavailable(f"Gnani Evon rejected the key ({r.status_code}); Evon needs early access.")
+        if r.status_code >= 400:
+            raise LLMError(f"Gnani Evon error {r.status_code}: {r.text[:200]}")
+        return r.json()["choices"][0]["message"]["content"] or ""
+
+    def json(self, system: str, user: str, schema: dict, images: list[Path], max_tokens: int) -> dict:
+        if images:
+            raise LLMError("Gnani Evon does not take images; use another provider for vision.")
+        prompt = user + "\n\nReturn only one JSON object matching this JSON Schema, with no other text:\n" + json.dumps(schema)
+        last: Exception | None = None
+        for _ in range(2):
+            text = self._chat(system, prompt, max_tokens)
+            try:
+                start, end = text.find("{"), text.rfind("}")
+                data = json.loads(text[start:end + 1])
+                missing = [k for k in schema.get("required", []) if k not in data]
+                if missing:
+                    raise ValueError(f"missing keys {missing}")
+                return data
+            except (ValueError, TypeError) as e:
+                last = e
+        raise LLMError(f"Gnani Evon returned malformed JSON: {last}")
+
+
+_PROVIDERS = {"anthropic": _Anthropic, "google": _Google, "gnani": _Gnani}
 
 
 @lru_cache(maxsize=None)
@@ -152,6 +198,8 @@ def available(role: str = "generator") -> bool:
         return bool(os.getenv("ANTHROPIC_API_KEY") or os.getenv("ANTHROPIC_AUTH_TOKEN"))
     if name == "google":
         return bool(os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY"))
+    if name == "gnani":
+        return bool(config.GNANI_API_KEY)
     return False
 
 
@@ -161,6 +209,8 @@ def text(role: str, system: str, user: str, max_tokens: int = 8000) -> str:
     if not available(role):
         raise LLMUnavailable(f"No API key for the {role} model ({spec}). Add it to .env.")
     provider = _provider(spec)
+    if isinstance(provider, _Gnani):
+        return provider._chat(system, user, max_tokens)
     if isinstance(provider, _Anthropic):
         try:
             resp = provider.client.messages.create(

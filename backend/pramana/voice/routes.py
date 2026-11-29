@@ -1,14 +1,17 @@
 """Speech in and out through Gnani, behind the server so the API key never reaches the browser."""
 from __future__ import annotations
 
-from fastapi import APIRouter, File, Form, HTTPException, UploadFile
-from fastapi.responses import FileResponse, Response
+import asyncio
+import json
+
+from fastapi import APIRouter, File, Form, HTTPException, UploadFile, WebSocket, WebSocketDisconnect
+from fastapi.responses import FileResponse, Response, StreamingResponse
 from pydantic import BaseModel
 
 from .. import config
 from ..db import get_db
 from ..speech import acoustics
-from . import gnani, live, persona
+from . import gnani, live, persona, stream
 from .verbalize import verbalize
 
 router = APIRouter(prefix="/api/voice", tags=["voice"])
@@ -48,7 +51,7 @@ def _keyterms(role: str, user_id: str | None) -> list[str]:
 @router.get("/status")
 def status():
     return {"provider": live.provider(), "live": {"ready": live.available(), "model": config.GEMINI_LIVE_MODEL},
-            "gnani_ready": gnani.available(), "stt_model": config.GNANI_STT_MODEL,
+            "gnani_ready": gnani.available(), "gnani_streaming": gnani.available() and config.GNANI_STREAMING, "stt_model": config.GNANI_STT_MODEL,
             "tts_model": config.GNANI_TTS_MODEL, "voice": config.GNANI_TTS_VOICE, "dual_pass": config.GNANI_DUAL_PASS}
 
 
@@ -111,6 +114,108 @@ def tts(body: TTSIn):
     except gnani.GnaniError as e:
         raise HTTPException(502, str(e))
     return Response(content=audio, media_type=mime, headers={"Cache-Control": "private, max-age=86400"})
+
+
+# --------------------------------------------------------------------------- Gnani streaming
+
+@router.post("/tts/stream")
+def tts_stream(body: TTSIn):
+    """Timbre over WebSocket: raw 16-bit PCM at 24 kHz, streamed as it is synthesised (first audio much sooner).
+    Teacher voice clones use the REST endpoint; the client falls back to /tts on any error here."""
+    if not (gnani.available() and config.GNANI_STREAMING):
+        raise HTTPException(503, "Gnani streaming is not configured")
+    vp = persona.voice_params(db, body.persona_id)
+    if vp.get("speaker_embedding"):
+        raise HTTPException(409, "cloned voices use /api/voice/tts")
+    text = verbalize(body.text, body.lang)[:2000]
+    if not text.strip():
+        raise HTTPException(400, "nothing to say")
+    if body.style and config.GNANI_TTS_TAGS and config.GNANI_TTS_MODEL.startswith("timbre-v3"):
+        text = f"<{body.style}> {text}"
+    gen = stream.tts_stream(text, body.lang, voice=body.voice or vp.get("voice"), speed=(body.speed or 1.0) * (vp.get("speed") or 1.0))
+    try:
+        first = next(gen)                       # fail before headers are sent, so the client can fall back cleanly
+    except StopIteration:
+        raise HTTPException(502, "Gnani streaming TTS returned no audio")
+    except gnani.GnaniError as e:
+        raise HTTPException(502, str(e))
+
+    def chunks():
+        yield first
+        try:
+            yield from gen
+        except gnani.GnaniError:
+            return
+    return StreamingResponse(chunks(), media_type="audio/pcm", headers={"X-Sample-Rate": str(stream.STREAM_RATE), "Cache-Control": "no-store"})
+
+
+@router.websocket("/stt/stream")
+async def stt_stream(ws: WebSocket, role: str = "student", user_id: str = "", languages: str = "hi-IN,en-IN", previous_text: str = ""):
+    """Prisma over WebSocket: the browser streams 16 kHz PCM frames; transcripts come back per spoken segment."""
+    await ws.accept()
+    if not gnani.available():
+        await ws.send_text(json.dumps({"type": "error", "message": "Gnani is not configured"}))
+        await ws.close()
+        return
+    from websockets.asyncio.client import connect
+
+    headers = stream.stt_headers(languages, _keyterms(role, user_id), TOPICS.get(role), previous_text)
+    try:
+        upstream = await connect(stream.STT_WS, additional_headers=headers, open_timeout=8, max_size=None)
+    except Exception as e:
+        await ws.send_text(json.dumps({"type": "error", "message": f"Could not reach Gnani streaming STT: {e}"}))
+        await ws.close()
+        return
+
+    async def up():
+        buf = b""
+        try:
+            while True:
+                msg = await ws.receive()
+                if msg.get("type") == "websocket.disconnect":
+                    break
+                if msg.get("bytes"):
+                    buf += msg["bytes"]
+                    while len(buf) >= 1024:          # Prisma wants exactly 1,024-byte frames (512 samples)
+                        await upstream.send(buf[:1024])
+                        buf = buf[1024:]
+                elif msg.get("text"):
+                    await upstream.send(msg["text"])     # e.g. {"type": "commit"} or {"type": "update_settings", ...}
+        except (WebSocketDisconnect, RuntimeError):
+            pass
+        finally:
+            await upstream.close()
+
+    async def down():
+        try:
+            async for msg in upstream:
+                if isinstance(msg, str):
+                    await ws.send_text(msg)
+        except Exception:
+            pass
+
+    await asyncio.gather(up(), down())
+    try:
+        await ws.close()
+    except RuntimeError:
+        pass
+
+
+class MetricIn(BaseModel):
+    provider: str
+    kind: str
+    ms: float
+
+
+@router.post("/metrics")
+def post_metric(body: MetricIn):
+    stream.record(body.provider[:20], body.kind, body.ms)
+    return {"ok": True}
+
+
+@router.get("/metrics")
+def get_metrics():
+    return stream.summary()
 
 
 # --------------------------------------------------------------------------- Gemini Live

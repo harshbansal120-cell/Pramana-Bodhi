@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { api } from '../api.js'
 import { createRecorder } from './recorder.js'
 import { openLive } from './geminiLive.js'
+import { openSTT, streamTTS } from './gnaniStream.js'
 
 // The voice agent, shared by every page: one conversation per signed-in user (student, teacher or parent).
 //
@@ -20,10 +21,21 @@ import { openLive } from './geminiLive.js'
 const BROWSER_LANG = { en: 'en-IN', hinglish: 'hi-IN', hi: 'hi-IN' }
 const TTS_LANG = { en: 'en-IN', hinglish: 'hi-IN', hi: 'hi-IN', ta: 'ta-IN', bn: 'bn-IN', mr: 'mr-IN', te: 'te-IN' }
 
-function browserSpeak(text, lang, speed, onEnd) {
+// Latency is reported to the server (/api/voice/metrics, shown in Evaluation) against the product targets.
+function metric(provider, kind, ms) {
+  if (!(ms >= 0) || ms > 60000) return
+  fetch('/api/voice/metrics', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ provider, kind, ms: Math.round(ms) }) }).catch(() => {})
+}
+
+const spokenRef0 = { chars: 0 }     // browser speech: characters spoken so far (from boundary events)
+
+function browserSpeak(text, lang, speed, onEnd, onStart) {
   if (!('speechSynthesis' in window)) { onEnd && onEnd(); return }
   window.speechSynthesis.cancel()
+  spokenRef0.chars = 0
   const u = new SpeechSynthesisUtterance(text)
+  u.onstart = () => onStart && onStart()
+  u.onboundary = (e) => { spokenRef0.chars = e.charIndex || spokenRef0.chars }
   u.lang = /^[a-z]{2}-IN$/.test(lang || '') ? lang : (TTS_LANG[lang] || 'hi-IN')
   u.rate = 0.97 * (speed || 1)
   u.onend = () => onEnd && onEnd()
@@ -55,8 +67,14 @@ export function useVoiceAgent({ role, user, view, childId, onNavigate, onData, i
   const lastBlobRef = useRef(null)     // browser path: latest utterance audio, for features
   const speechStartRef = useRef(0)
   const ctxRef = useRef({})
-  ctxRef.current = { role, user, view, childId, onNavigate, onData, voiceOut, browserLang, speed }
+  ctxRef.current = { role, user, view, childId, onNavigate, onData, voiceOut, browserLang, speed, gnaniStreaming: !!status?.gnani?.streaming }
 
+  const localRef = useRef(null)          // a page's own voice commands ("explain the third paragraph"), checked first
+  const sttRef = useRef(null)            // Gnani streaming STT socket, if open
+  const streamFailRef = useRef(false)    // Gnani streaming failed once: use the REST endpoints
+  const playRef = useRef(null)           // Gnani streaming TTS playback
+  const speakingSayRef = useRef('')      // the reply being spoken (for "continue" after an interruption)
+  const endOfSpeechRef = useRef(0)       // when the user stopped speaking (latency)
   const liveRef2 = useRef(null)          // the open Gemini Live session, if any
   const liveFailedRef = useRef(false)    // Live failed once this page load: use the fallback stack
   const fromLiveRef = useRef(false)      // the reply being handled will be spoken by Live itself (tool result)
@@ -90,7 +108,23 @@ export function useVoiceAgent({ role, user, view, childId, onNavigate, onData, i
     return stopAll
   }, [role, user?.id])  // eslint-disable-line react-hooks/exhaustive-deps
 
-  const stopSpeaking = useCallback(() => {
+  const reportInterrupted = (spokenChars) => {
+    const c = ctxRef.current
+    const say = speakingSayRef.current
+    if (!c.user || !say || spokenChars >= say.length - 3) return
+    api.post('/api/agent/interrupted', { role: c.role, user_id: c.user.id, say, spoken_chars: Math.max(0, Math.round(spokenChars)) }).catch(() => {})
+  }
+
+  const stopSpeaking = useCallback((bargeIn = false) => {
+    const say = speakingSayRef.current
+    if (bargeIn === true && say) {
+      let frac = null
+      if (audioRef.current?.duration) frac = audioRef.current.currentTime / audioRef.current.duration
+      else if (playRef.current?.total()) frac = playRef.current.elapsed() / playRef.current.total()
+      if (frac != null) reportInterrupted(frac * say.length)
+      else if (window.speechSynthesis?.speaking) reportInterrupted(spokenRef0.chars)
+    }
+    if (playRef.current) { playRef.current.stop(); playRef.current = null }
     if (audioRef.current) { audioRef.current.pause(); audioRef.current = null }
     liveRef2.current?.interrupt()
     window.speechSynthesis?.cancel()
@@ -98,6 +132,8 @@ export function useVoiceAgent({ role, user, view, childId, onNavigate, onData, i
   }, [])
 
   function stopAll() {
+    sttRef.current?.close()
+    sttRef.current = null
     liveRef2.current?.close()
     liveRef2.current = null
     liveRef.current = false
@@ -128,7 +164,23 @@ export function useVoiceAgent({ role, user, view, childId, onNavigate, onData, i
       return
     }
     setState('speaking')
+    speakingSayRef.current = res.say
     const sp = res.speed || ctxRef.current.speed || 1
+    const t0 = endOfSpeechRef.current
+    const firstAudio = (prov) => { if (t0) { metric(prov, 'first_audio', performance.now() - t0); endOfSpeechRef.current = 0 } }
+    if (gnaniRef.current && ctxRef.current.gnaniStreaming && !streamFailRef.current && !res.persona_id) {
+      const ts = performance.now()
+      try {
+        recRef.current?.setGuarded(true)
+        const pl = await streamTTS({ text: res.speak || res.say, lang: res.lang, style: res.tts_style, speed: sp },
+          { onFirstAudio: () => { metric('gnani-stream', 'tts_first_chunk', performance.now() - ts); firstAudio('gnani-stream') } })
+        playRef.current = pl
+        pl.done.then(() => { if (playRef.current === pl) { playRef.current = null; afterSpeech() } })
+        return
+      } catch (e) {
+        streamFailRef.current = true                // keep using REST for this page load
+      }
+    }
     if (gnaniRef.current) {
       try {
         const r = await fetch('/api/voice/tts', {
@@ -142,13 +194,15 @@ export function useVoiceAgent({ role, user, view, childId, onNavigate, onData, i
         recRef.current?.setGuarded(true)          // keep listening for barge-in, but ignore our own voice
         audio.onended = () => { URL.revokeObjectURL(url); if (audioRef.current === audio) { audioRef.current = null; afterSpeech() } }
         await audio.play()
+        firstAudio('gnani')
         return
       } catch (e) {
         setError(`Gnani voice unavailable, using the browser voice. ${String(e.message || e).slice(0, 120)}`)
       }
     }
     if (captureRef.current) recRef.current?.pause()     // never record our own voice reading the line
-    browserSpeak(res.speak || res.say, res.tts_lang || res.lang, sp, () => { if (captureRef.current) recRef.current?.resume(); afterSpeech() })
+    browserSpeak(res.speak || res.say, res.tts_lang || res.lang, sp, () => { if (captureRef.current) recRef.current?.resume(); afterSpeech() },
+      () => firstAudio('browser'))
     if (liveRef.current && !gnaniRef.current && !captureRef.current) setTimeout(() => startBrowserListening(), 350)   // barge-in
   }, [])  // eslint-disable-line react-hooks/exhaustive-deps
   const speakRef = useRef(null)
@@ -175,7 +229,8 @@ export function useVoiceAgent({ role, user, view, childId, onNavigate, onData, i
     setTurns((t) => [...t, { who: 'user', text }])
     recRef.current?.pause()
     try {
-      const res = await api.post('/api/agent/turn', {
+      const local = localRef.current?.(text)
+      const res = local ? { lang: c.user.language === 'en' ? 'en' : 'hinglish', ...(await local) } : await api.post('/api/agent/turn', {
         role: c.role, user_id: c.user.id, text, alternatives, detected_language: detected, view: c.view, child_id: c.childId, features,
       })
       busyRef.current = false
@@ -197,10 +252,12 @@ export function useVoiceAgent({ role, user, view, childId, onNavigate, onData, i
     setTurns((t) => [...t, { who: 'user', text }])
     try {
       const alts = transcript && transcript !== text ? [transcript] : null
-      const res = await api.post('/api/agent/turn', {
+      const local = localRef.current?.(text)
+      const res = local ? { lang: c.user.language === 'en' ? 'en' : 'hinglish', ...(await local) } : await api.post('/api/agent/turn', {
         role: c.role, user_id: c.user.id, text, alternatives: alts, view: c.view, child_id: c.childId,
       })
       fromLiveRef.current = true
+      speakingSayRef.current = res.say || ''
       handleRes(res)
       fromLiveRef.current = false
       return c.voiceOut ? (res.speak || res.say || '') : ''
@@ -218,6 +275,8 @@ export function useVoiceAgent({ role, user, view, childId, onNavigate, onData, i
         onUserCaption: (t) => setCaption(t),
         onState: (st) => { if (liveRef.current) setState(st) },
         onLevel: (rms) => setLevel(rms),
+        onMetric: (kind, ms) => metric('live', kind, ms),
+        onInterrupted: (spokenText) => reportInterrupted((spokenText || '').length),
         onClose: (why) => {
           if (liveRef2.current !== sess) return
           liveRef2.current = null
@@ -265,6 +324,8 @@ export function useVoiceAgent({ role, user, view, childId, onNavigate, onData, i
     if (busyRef.current) return
     if (captureRef.current) { sendTake(blob); return }
     if (!gnaniRef.current) { lastBlobRef.current = { blob, t: Date.now() }; return }   // browser path: just for features
+    if (sttRef.current?.open) return                    // streaming STT already has this speech
+    endOfSpeechRef.current = performance.now()
     setState('thinking')
     setCaption('…')
     const form = new FormData()
@@ -287,9 +348,10 @@ export function useVoiceAgent({ role, user, view, childId, onNavigate, onData, i
     if (recRef.current) return recRef.current
     recRef.current = await createRecorder({
       onUtterance,
+      onFrame: (f) => { if (sttRef.current?.open && !busyRef.current) sttRef.current.send(f) },
       onSpeechStart: () => {
         speechStartRef.current = Date.now()
-        if (gnaniRef.current || captureRef.current) { if (audioRef.current) stopSpeaking(); setState('hearing'); setCaption('') }
+        if (gnaniRef.current || captureRef.current) { if (audioRef.current || playRef.current) stopSpeaking(true); setState('hearing'); setCaption('') }
       },
       onLevel: (rms) => setLevel(rms),
     })
@@ -322,12 +384,13 @@ export function useVoiceAgent({ role, user, view, childId, onNavigate, onData, i
     rec.interimResults = true
     rec.maxAlternatives = 3
     let started = Date.now()
-    rec.onspeechstart = () => { started = Date.now() - 400; if (audioRef.current || window.speechSynthesis?.speaking) stopSpeaking(); setState('hearing') }
+    rec.onspeechstart = () => { started = Date.now() - 400; if (audioRef.current || window.speechSynthesis?.speaking) stopSpeaking(true); setState('hearing') }
     rec.onresult = async (e) => {
       const res = e.results[e.results.length - 1]
       if (!res.isFinal) { setCaption(res[0].transcript); window.speechSynthesis?.cancel(); return }
       const alts = Array.from(res).slice(1).map((a) => a.transcript)
       const text = res[0].transcript
+      endOfSpeechRef.current = performance.now()
       const features = recRef.current ? await browserFeatures(started) : null
       send(text, { alternatives: alts, features })
     }
@@ -361,6 +424,28 @@ export function useVoiceAgent({ role, user, view, childId, onNavigate, onData, i
         return
       }
     }
+    if (gnaniRef.current && ctxRef.current.gnaniStreaming && !streamFailRef.current && !sttRef.current) {
+      const c = ctxRef.current
+      try {
+        sttRef.current = await openSTT({
+          role: c.role, userId: c.user?.id, languages: c.user?.language === 'en' ? 'en-IN,hi-IN' : 'hi-IN,en-IN', previousText: lastSayRef.current,
+          onSpeechStart: () => { if (audioRef.current || playRef.current) stopSpeaking(true); setState('hearing') },
+          onTranscript: (text) => {
+            if (captureRef.current || busyRef.current) return
+            // ignore our own voice leaking back from the speaker while Guru talks
+            const say = (speakingSayRef.current || '').toLowerCase()
+            const words = text.toLowerCase().split(/\s+/)
+            if ((audioRef.current || playRef.current) && words.length && words.filter((w) => say.includes(w)).length / words.length > 0.6) return
+            endOfSpeechRef.current = performance.now()
+            send(text)
+          },
+          onClose: () => { sttRef.current = null },
+        })
+      } catch (e) {
+        streamFailRef.current = true
+        sttRef.current = null
+      }
+    }
     if (gnaniRef.current || captureRef.current) setState('listening')
     else startBrowserListening()
   }, [ensureRecorder, startBrowserListening, startLive, status])
@@ -384,5 +469,6 @@ export function useVoiceAgent({ role, user, view, childId, onNavigate, onData, i
     status, gnani, provider, turns, setTurns, state, live, caption, error, level, voiceOut, setVoiceOut,
     browserLang, setBrowserLang, send, start, stop: stopAll, toggle, stopSpeaking, replay, speak,
     capture, cancelCapture, voice, speed,
+    setLocalHandler: (fn) => { localRef.current = fn },
   }
 }

@@ -30,6 +30,7 @@ from ..guru.spoken import read
 from ..speech import assess as SA
 from ..voice import persona as VP
 from ..voice.verbalize import verbalize
+from ..school import insight as SI, voice as SV
 from . import messages as MSG
 from . import tools, users
 
@@ -48,9 +49,11 @@ ACTIONS = {
     "parent": ("child_question", "home_activities", "switch_child", "message_teacher", "check_replies", "confirm",
                "cancel", "repeat", "help", *COMMON_ACTIONS),
 }
+for _r, _extra in SV.ACTIONS.items():          # classroom management actions (school layer)
+    ACTIONS[_r] = (*ACTIONS[_r], *_extra)
 VIEWS = {
-    "student": ("lesson", "mastery", "practice", "tutor", "speaking", "lab"),
-    "teacher": ("home", "studio", "heatmap", "misconceptions", "practice", "student", "library", "evaluation", "voices"),
+    "student": ("lesson", "mastery", "practice", "tutor", "speaking", "lab", "today"),
+    "teacher": ("home", "studio", "heatmap", "misconceptions", "practice", "student", "library", "evaluation", "voices", "classroom"),
     "parent": ("home", "report"),
 }
 VOICE_OPS = ("use_for_subject", "delete_voice", "speak_slower", "speak_faster")
@@ -166,6 +169,10 @@ state.child.speaking.
 }
 
 
+for _r, _txt in SV.PROMPT.items():
+    ROLE_PROMPTS[_r] = ROLE_PROMPTS[_r] + "\nClassroom actions:\n" + _txt
+
+
 def _schema(role: str) -> dict:
     return llm.obj(
         action=llm.enum(*ACTIONS[role]),
@@ -241,6 +248,9 @@ def _speaks_hindi(text: str) -> bool:
 def _role_rules(role: str, text: str, snapshot: dict) -> dict:
     low = text.lower()
     lang = "hinglish" if _speaks_hindi(text) else "en"
+    school_action = SV.rules_action(role, text) if text.strip() else None
+    if school_action and not (role == "student" and snapshot.get("speech_task")):
+        return _empty_plan(school_action, reply_language=lang)
     if role == "student":
         if not text.strip():
             return _empty_plan("clarify", reply_language=lang)
@@ -524,6 +534,9 @@ def _confirm(db: DB, role: str, uid: str, plan: dict, source: str, error: str | 
                     lang, plan, source, error)
     if p["kind"] == "send":
         return _out(role, _send_pending(db, p, lang), lang, plan, source, error, data={"sent": True})
+    if p["kind"].startswith("school:"):
+        r = SV.confirm(db, uid, p, hi)
+        return _out(role, r["say"], lang, plan, source, error, data=r.get("data"))
     if p["kind"] == "delete_voice":
         VP.delete(db, p["persona_id"])
         return _out(role, "Aapki awaaz aur recording hata di gayi hai." if hi else "Your voice and its recording have been deleted.",
@@ -574,10 +587,21 @@ def _flavour_reply(db: DB, sid: str, reply: dict, p: dict | None, greeting: bool
     return {**reply, "voice": VP.public(p), "persona_id": p["id"]}
 
 
+def _school(db: DB, role: str, uid: str, text: str, plan: dict, source: str, error: str | None, child_id: str | None = None) -> dict:
+    """Classroom-management actions (school layer); changes wait for a spoken yes through the pending flow."""
+    lang = plan.get("reply_language") or "en"
+    r = SV.handle(db, role, uid, plan["action"], text, lang, child_id=child_id)
+    if r.get("pending"):
+        set_pending(db, role, uid, r["pending"])
+    return _out(role, r["say"], lang, plan, source, error, navigate=r.get("navigate"), data=r.get("data"))
+
+
 def _student(db: DB, sid: str, text: str, alternatives: list[str], plan: dict, source: str, error: str | None,
              features: dict | None = None) -> dict:
     a = plan["action"]
     lang_pref = plan.get("reply_language") or "en"
+    if a in SV.ACTIONS["student"]:
+        return _school(db, "student", sid, text, plan, source, error)
     if a in ("slower", "faster"):
         new = _set_speed(db, "student", sid, a == "faster")
         return _out("student", _speed_say(new, a == "faster", lang_pref), lang_pref, plan, source, error)
@@ -709,6 +733,8 @@ def _teacher(db: DB, uid: str, text: str, plan: dict, source: str, error: str | 
     hi = _hi(lang)
     llm_say = plan.get("say") if source == "llm" else None
     locked = llm_say and numbers_locked(llm_say, snap, text)
+    if a in SV.ACTIONS["teacher"]:
+        return _school(db, "teacher", uid, text, plan, source, error)
     if a in ("confirm", "cancel"):
         out = _confirm(db, "teacher", uid, plan, source, error, a == "confirm")
         if out:
@@ -919,6 +945,8 @@ def _parent(db: DB, parent_id: str, child_id: str | None, text: str, plan: dict,
         return _out("parent", _speed_say(new, a == "faster", lang), lang, plan, source, error)
     if a == "repeat":
         return _out("parent", _last_assistant(db, "parent", parent_id) or (HELP_HI if hi else HELP)["parent"], lang, plan, source, error)
+    if a in SV.ACTIONS["parent"] and kids:
+        return _school(db, "parent", parent_id, text, plan, source, error, child_id=child_id)
     if not kids:
         say = ("Aapke account se abhi koi bachcha juda nahi hai. Bachche ka naam boliye, main jod dungi." if hi
                else "No child is linked to your account yet. Tell me your child's name and I'll link them.")
@@ -967,7 +995,8 @@ def _parent(db: DB, parent_id: str, child_id: str | None, text: str, plan: dict,
         return _out("parent", llm_say, lang, plan, source, error)
     if not locked and SPEAKING_Q_RE.search(text):
         return _out("parent", tools.speaking_sentence(snap, lang), lang, plan, source, error)
-    return _out("parent", llm_say if locked else tools.parent_sentence(snap, lang), lang, plan, source, error)
+    return _out("parent", llm_say if locked else (tools.parent_sentence(snap, lang) + SV.school_brief((snap or {}).get("school"), lang)),
+                lang, plan, source, error)
 
 
 # ---- one turn
@@ -983,10 +1012,17 @@ def handle(db: DB, role: str, user_id: str, text: str, *, alternatives: list[str
         raise KeyError(user_id)
     text = (text or "").strip()
     alternatives = [a for a in (alternatives or []) if a and a.strip() and a.strip() != text]
+    resumed = resume(db, role, user_id, text)
+    if resumed:
+        return resumed
     history = users.history(db, role, user_id)
 
     if role == "student":
         snap = tools.student_snapshot(db, user_id)
+        try:
+            snap["school"] = SI.student_school_snapshot(db, user_id)
+        except Exception:
+            pass
         task = db.get_kv(_speech_key(user_id))
         if task:
             snap["speech_task"] = {"kind": task["kind"], "text": task["text"]}
@@ -1001,6 +1037,11 @@ def handle(db: DB, role: str, user_id: str, text: str, *, alternatives: list[str
     if role == "teacher":
         ov = TS.overview(db)
         snap = tools.teacher_snapshot(db, ov)
+        try:
+            from ..school import store as SST
+            snap["classes"] = [{"name": c["name"], "students": c["n_students"]} for c in SST.list_classes(db, user_id)][:10]
+        except Exception:
+            pass
         if pend_state:
             snap["pending_confirmation"] = pend_state
         plan, source, err = understand(role, user, text, alternatives, detected_language, snap, history, view)
@@ -1011,6 +1052,11 @@ def handle(db: DB, role: str, user_id: str, text: str, *, alternatives: list[str
             child_id = None                       # a parent only ever hears about their own child
         child_id = child_id or (kids[0]["id"] if kids else None)
         snap = tools.child_snapshot(db, child_id) if child_id else None
+        if snap is not None:
+            try:
+                snap["school"] = SI.student_school_snapshot(db, child_id)
+            except Exception:
+                pass
         state = {"child": snap, "other_children": [k["name"] for k in kids if k["id"] != child_id],
                  "teacher_messages": [{"from": m["teacher"], "text": m["text"], "when": m["when"], "new": not m["read_at"]}
                                       for m in MSG.for_parent(db, user_id, child_id) if m["direction"] == "to_parent"][:5],
@@ -1024,6 +1070,35 @@ def handle(db: DB, role: str, user_id: str, text: str, *, alternatives: list[str
     users.log(db, role, user_id, "assistant", out["say"])
     out["speed"] = speed_of(db, role, user_id)
     return out
+
+
+CONTINUE_RE = re.compile(r"^\W*(ok(ay)?|haan|achha|accha|theek hai|thik hai)?[\s,]*(continue|carry on|go on|keep going|aage (bolo|batao|chalo)|"
+                         r"aage|jaari rakho|phir (se )?shuru karo|resume|where were we|age bolo)\b|^\W*(आगे|जारी)", re.I)
+
+
+def interrupted(db: DB, role: str, uid: str, say: str, spoken_chars: int) -> None:
+    """The browser says Guru was cut off after `spoken_chars` characters of `say` (barge-in)."""
+    rest = (say or "")[max(0, spoken_chars):].strip()
+    cut = rest.find(" ")
+    if spoken_chars and cut > 0 and not (say[spoken_chars - 1:spoken_chars].isspace()):
+        rest = rest[cut + 1:]                     # do not restart mid-word
+    db.set_kv(f"agent:interrupted:{role}:{uid}", {"rest": rest, "ts": time.time()} if len(rest) > 3 else None)
+
+
+def resume(db: DB, role: str, uid: str, text: str) -> dict | None:
+    """'Okay, continue' after an interruption: finish what Guru was saying, without losing the lesson's place."""
+    if not text or len(text.split()) > 6 or not CONTINUE_RE.search(text):
+        return None
+    k = f"agent:interrupted:{role}:{uid}"
+    p = db.get_kv(k)
+    if not p or time.time() - p["ts"] > 1800:
+        return None
+    db.set_kv(k, None)
+    user = users.get(db, role, uid) or {}
+    lang = "en" if user.get("language") == "en" else "hinglish"
+    say = ("Haan, toh main keh rahi thi: " if lang != "en" else "Sure. As I was saying: ") + p["rest"]
+    plan = _empty_plan("repeat", reply_language=lang)
+    return _out(role, say, lang, plan, "fast", None, extra={"resumed": True})
 
 
 def greet(db: DB, role: str, user_id: str) -> dict:

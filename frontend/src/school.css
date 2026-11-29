@@ -1,0 +1,14 @@
+/* Classroom (teacher) and Today (student) pages */
+.today-item { display: grid; gap: 4px; text-align: left; background: var(--card); color: var(--ink); border: 1px solid var(--line);
+  border-radius: var(--radius); padding: 14px; font-weight: 400; }
+.today-item b { font-size: 15px; }
+.today-item:hover { border-color: var(--accent); }
+.hw-row { padding: 8px 4px; border-top: 1px solid #f1ede5; cursor: pointer; }
+.hw-row:hover { background: #faf8f4; }
+.t-items li.focus { background: var(--accent-soft); border-radius: 8px; }
+.t-items li { padding: 6px; margin-bottom: 6px; }
+.t-items input, .t-items textarea { width: 100%; margin-top: 6px; }
+.reader-para { border-top: 1px solid #f1ede5; padding: 10px 0; }
+.t-iv { border-top: 1px solid #f1ede5; padding: 10px 0; }
+.t-iv ul { margin: 6px 0; padding-left: 18px; }
+.classroom textarea { width: 100%; }

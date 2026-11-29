@@ -8,6 +8,8 @@ import Dashboard from './pages/Dashboard.jsx'
 import Evaluation from './pages/Evaluation.jsx'
 import Guru from './pages/Guru.jsx'
 import Lab from './pages/Lab.jsx'
+import Today from './pages/Today.jsx'
+import Classroom from './pages/Classroom.jsx'
 import Teacher from './pages/Teacher.jsx'
 import Parent from './pages/Parent.jsx'
 import VoiceHome from './pages/VoiceHome.jsx'
@@ -21,10 +23,10 @@ import { openLive } from './voice/geminiLive.js'
 // Three kinds of user. For each, the first page is a voice conversation; the dashboards are secondary
 // screens that the voice can open. The voice dock is on every page.
 const NAV = {
-  student: [['guru', 'Guru', 'Talk to your teacher'], ['lab', 'Mind Lab', 'How you think and remember'], ['dashboard', 'My progress', 'Mastery and study plan'],
+  student: [['guru', 'Guru', 'Talk to your teacher'], ['today', 'Today', 'Homework, material, plan'], ['lab', 'Mind Lab', 'How you think and remember'], ['dashboard', 'My progress', 'Mastery and study plan'],
     ['speaking', 'Speaking', 'Pronunciation and expression'], ['practice', 'Practice', 'Quizzes and mock exams'],
     ['tutor', 'Doubts', 'Source-grounded chat']],
-  teacher: [['home', 'Assistant', 'Ask about your class'], ['voices', 'My voice', 'Your voice and phrases for Guru'],
+  teacher: [['home', 'Assistant', 'Ask about your class'], ['classroom', 'Classroom', 'Classes, homework, attendance'], ['voices', 'My voice', 'Your voice and phrases for Guru'],
     ['teacher', 'Teacher Studio', 'Misconceptions, gaps, practice'],
     ['library', 'Library', 'Sources and ingestion'], ['evaluation', 'Evaluation', 'Measured results']],
   parent: [['home', 'Assistant', 'Ask about your child'], ['report', 'Child report', 'Progress in plain words']],
@@ -36,12 +38,12 @@ const ROLE_INFO = {
 }
 // agent `navigate.view` -> page
 const VIEW_PAGE = {
-  student: { lesson: 'guru', lab: 'lab', mastery: 'dashboard', practice: 'practice', tutor: 'tutor', speaking: 'speaking' },
-  teacher: { home: 'home', voices: 'voices', studio: 'teacher', heatmap: 'teacher', misconceptions: 'teacher', practice: 'teacher', student: 'teacher',
+  student: { lesson: 'guru', lab: 'lab', today: 'today', mastery: 'dashboard', practice: 'practice', tutor: 'tutor', speaking: 'speaking' },
+  teacher: { home: 'home', classroom: 'classroom', voices: 'voices', studio: 'teacher', heatmap: 'teacher', misconceptions: 'teacher', practice: 'teacher', student: 'teacher',
     library: 'library', evaluation: 'evaluation' },
   parent: { home: 'home', report: 'report' },
 }
-const PAGE_VIEW = { guru: 'lesson', lab: 'lab', dashboard: 'mastery', practice: 'practice', tutor: 'tutor', home: 'home', teacher: 'studio',
+const PAGE_VIEW = { guru: 'lesson', lab: 'lab', today: 'today', classroom: 'classroom', dashboard: 'mastery', practice: 'practice', tutor: 'tutor', home: 'home', teacher: 'studio',
   library: 'library', evaluation: 'evaluation', report: 'report', speaking: 'speaking', voices: 'voices' }
 
 function StudentForm({ onDone, onCancel, existing }) {
@@ -273,7 +275,7 @@ export default function App() {
     setFocus({ ...nav, data: res?.data, n: Date.now() })
   }, [role])
   const onData = useCallback((data) => {
-    if (data?.voices_changed || data?.sent || data?.messages) setRefreshKey((k) => k + 1)
+    if (data?.voices_changed || data?.sent || data?.messages || data?.school_changed) setRefreshKey((k) => k + 1)
     if (data?.demo_job) {
       const poll = async () => {
         const j = await api.get(`/api/guru/teacher/jobs/${data.demo_job}`)
@@ -325,6 +327,8 @@ export default function App() {
         <div className="main-scroll">
           {page === 'guru' && <Guru {...ctx} agent={agent} />}
           {page === 'lab' && <Lab {...ctx} labFocus={labFocus} clearLabFocus={() => setLabFocus(null)} />}
+          {page === 'today' && <Today {...ctx} agent={agent} refreshKey={refreshKey} focus={focus} />}
+          {page === 'classroom' && <Classroom user={user} refreshKey={refreshKey} />}
           {page === 'dashboard' && <Dashboard {...ctx} />}
           {page === 'speaking' && <Speaking {...ctx} agent={agent} />}
           {page === 'voices' && <VoiceStudio user={user} agent={agent} refreshKey={refreshKey} />}
@@ -336,7 +340,7 @@ export default function App() {
           {page === 'evaluation' && <Evaluation />}
           {page === 'report' && <Parent user={user} childId={childId} setChildId={setChildId} />}
         </div>
-        <VoiceDock agent={agent} compact={page === 'lab' || !['guru', 'home', 'speaking', 'voices'].includes(page)}
+        <VoiceDock agent={agent} compact={['lab', 'classroom'].includes(page) || !['guru', 'today', 'home', 'speaking', 'voices'].includes(page)}
           placeholder={role === 'student' ? "…or type, e.g. 'I think 3/9 because 1 plus 2 is 3'" : role === 'teacher'
             ? '…or type, e.g. "kaun se bachche percentage mein kamzor hain?"' : '…or type, e.g. "How is my child doing?"'} />
       </main>

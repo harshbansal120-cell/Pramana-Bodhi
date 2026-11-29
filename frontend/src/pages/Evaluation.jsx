@@ -42,6 +42,28 @@ function Lines({ series, label }) {
   )
 }
 
+function VoiceLatency() {
+  const [m, setM] = useState(null)
+  useEffect(() => { api.get('/api/voice/metrics').then(setM).catch(() => {}) }, [])
+  if (!m) return null
+  const rows = Object.entries(m.providers).flatMap(([p, kinds]) => Object.entries(kinds).map(([k, v]) => ({ p, k, ...v })))
+  const label = { first_audio: 'End of speech to first audio', tts_first_chunk: 'TTS first chunk', interrupt: 'Interruption response' }
+  return (
+    <div className="card">
+      <h3>Voice latency <small className="muted">measured in browsers since the server started</small></h3>
+      {rows.length === 0 && <p className="muted">No voice turns measured yet. Have a voice conversation, then refresh.</p>}
+      {rows.length > 0 && (
+        <table className="table"><thead><tr><th>Provider</th><th>Measure</th><th>Median</th><th>90th pct</th><th>Target</th><th /></tr></thead>
+          <tbody>{rows.map((r) => (
+            <tr key={r.p + r.k}><td>{r.p}</td><td>{label[r.k]}</td>
+              <td>{r.p50_ms} ms</td><td>{r.p90_ms} ms</td><td>{r.target_ms} ms</td><td>{r.meets_target ? '✓' : '✗'}</td></tr>
+          ))}</tbody></table>
+      )}
+      <p className="muted small">{m.note}</p>
+    </div>
+  )
+}
+
 export default function Evaluation() {
   const [res, setRes] = useState(null)
   useEffect(() => { api.get('/api/eval').then(setRes) }, [])
@@ -52,6 +74,8 @@ export default function Evaluation() {
       <h1>Evaluation</h1>
       <p className="lead">Results are read from <code>eval/results</code>. Each section says what was run and on what
         data. Sections that have not been run say so.</p>
+
+      <VoiceLatency />
 
       <div className="card">
         <h3>Retrieval and refusal <small className="muted">no LLM involved</small></h3>

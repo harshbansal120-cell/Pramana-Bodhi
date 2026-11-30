@@ -37,7 +37,7 @@ WS_URL = (f"wss://generativelanguage.googleapis.com/ws/google.ai.generativelangu
           f"GenerativeService.BidiGenerateContentConstrained")
 SAY_MARKER = "[[SAY]]"
 
-SYSTEM = f"""You are the voice of Pramana Guru, a school maths learning app used by students, teachers and parents \
+SYSTEM = f"""You are the voice of Guru, the maths teacher of Pramana Bodhi, a school learning app used by students, teachers and parents \
 in India. You are ONLY the voice: you never decide what to say yourself.
 
 Rules, always:
@@ -59,7 +59,7 @@ read in the reply's language. Sound like a kind, lively human teacher, not a mac
 
 RESPOND_TOOL = {
     "name": "respond",
-    "description": "Send what the user just said to Pramana Guru and get back exactly what to say in reply.",
+    "description": "Send what the user just said to Pramana Bodhi and get back exactly what to say in reply.",
     "parameters": {
         "type": "OBJECT",
         "properties": {"utterance": {"type": "STRING", "description": "Exactly what the user said, in their own language and script."}},

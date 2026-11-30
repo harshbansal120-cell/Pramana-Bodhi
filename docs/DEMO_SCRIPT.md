@@ -22,7 +22,7 @@ room.
 | 6:40 | Diagram | Architecture figure from `docs/ARCHITECTURE.md`. Close on the rule: nothing reaches the student unchecked. |
 
 
-# Pramāṇa Guru: five-minute demo
+# Pramāṇa Bodhi: five-minute demo
 
 | Time | Screen | Do and say |
 |---|---|---|

@@ -1,4 +1,4 @@
-"""HTTP routes for Pramana Guru, mounted under /api/guru by `pramana.api`."""
+"""HTTP routes for Guru (the voice tutor of Pramāṇa Bodhi), mounted under /api/guru by `pramana.api`."""
 from __future__ import annotations
 
 import logging

@@ -299,7 +299,7 @@ function Welcome({ onPick }) {
   useEffect(() => { if (role) api.get(`/api/agent/users?role=${role}`).then(setList).catch(() => setList([])) }, [role])
   return (
     <div className="welcome">
-      <div className="brand big"><div className="brand-mark">प्र</div><div><b>Pramāṇa Guru</b><small>understands how you think</small></div></div>
+      <div className="brand-logo"><img src="/logo.png" alt="Pramāṇa Bodhi: Understanding. Awakening. Growth." /></div>
       {!role ? (
         <>
           <DeviceSignIn onPick={onPick} />
@@ -456,8 +456,8 @@ export default function App() {
     <div className={`shell ${viewer ? 'with-viewer' : ''}`}>
       <nav className="sidebar">
         <div className="brand">
-          <div className="brand-mark">प्र</div>
-          <div><b>Pramāṇa Guru</b><small>understands how you think</small></div>
+          <img className="brand-mark brand-emblem" src="/logo-mark.png" alt="" />
+          <div><b>Pramāṇa Bodhi</b><small>Understanding. Awakening. Growth.</small></div>
         </div>
         {NAV[role].map(([id, label, hint]) => (
           <button key={id} className={`nav ${page === id ? 'active' : ''}`} onClick={() => setPage(id)}>

@@ -1,4 +1,4 @@
-"""Pramana Guru: spoken-answer reading, checked problems, diagnosis, the lesson flow and teacher analytics.
+"""Guru (Pramāṇa Bodhi): spoken-answer reading, checked problems, diagnosis, the lesson flow and teacher analytics.
 
 No model calls and no network: everything Guru decides is computed, so it is tested directly.
 """

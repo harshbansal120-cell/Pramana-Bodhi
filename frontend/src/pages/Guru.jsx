@@ -3,7 +3,7 @@ import { api, masteryColor, pct } from '../api.js'
 import Visual from '../Visuals.jsx'
 import TeachCard from '../TeachCard.jsx'
 
-// Pramana Guru: the student's voice-first Socratic lesson, and the student's home screen.
+// Guru (Pramāṇa Bodhi): the student's voice-first Socratic lesson, and the student's home screen.
 // Speech in and out is handled by the shared voice agent (Gnani Prisma/Timbre, or browser speech); every
 // utterance is understood by /api/agent/turn, so a student can say anything ("fractions nahi, percentage
 // sikhao", "why do we flip it?", "exam se dar lag raha hai") and Guru responds sensibly.

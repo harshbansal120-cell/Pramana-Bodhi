@@ -67,7 +67,7 @@ NUM = re.compile(r"\d+(?:\.\d+)?")
 
 # --------------------------------------------------------------------------- prompts
 
-COMMON = """You are the understanding layer of Pramana Guru, a voice-first maths learning app for Indian schools \
+COMMON = """You are the understanding layer of Pramana Bodhi, a voice-first maths learning app for Indian schools \
 (Class 7-9: fractions, percentages, linear equations). Students, teachers and parents talk to it by voice in English, \
 Hindi, Hinglish or any mix of them, through noisy classroom and home microphones. You get the speech-recognition \
 transcript of ONE utterance plus the app state, and you decide what the person wants as a structured action. \

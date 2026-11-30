@@ -1,5 +1,7 @@
 # Pramāṇa — Engineering Audit (Checkpoint 1: discovery and baseline)
 
+*Product name: **Pramāṇa Bodhi** (renamed from Pramāṇa Guru after this audit; the code package is still `pramana`).*
+
 Status: **discovery complete. No source code has been changed in this audit.** The only file created is this document.
 Branch `ramam`. At the start, the working tree was clean at `7d0d21b`. The remote was inspected but not touched.
 

@@ -38,7 +38,7 @@ def guess_kind(text: str) -> tuple[str, str]:
     low = text.lower()
     urgent = "urgent" if re.search(r"urgent|turant|jaldi|emergency|bully|maar|ghayal|hurt|injur|bimaar|hospital|"
                                    r"ज़रूरी|जरूरी|तुरंत|मार", low) else "normal"
-    if re.search(r"(meet|meeting|milna|mulaqat|mulaakat|ptm|parent.?teacher meeting)|मिलना|मुलाकात", low):
+    if re.search(r"\b(meet|meeting|milna|mulaqat|mulaakat|ptm|parent.?teacher meeting)\b|मिलना|मुलाकात", low):
         return "meeting", urgent
     for kind, pat in (("complaint", r"complain|shikayat|problem|galat|pareshan|bully|maar|शिकायत|परेशान"),
                       ("praise", r"thank|dhanyavad|shukriya|bahut accha|khush|happy|धन्यवाद|शुक्रिया"),

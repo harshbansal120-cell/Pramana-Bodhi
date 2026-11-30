@@ -20,7 +20,7 @@ from ..guru import curriculum
 from . import assign, insight, store
 
 ACTIONS = {
-    "teacher": ("create_class", "enrol_students", "mark_attendance", "assign_homework", "create_quiz", "add_parent",
+    "teacher": ("add_content", "create_class", "enrol_students", "mark_attendance", "assign_homework", "create_quiz", "add_parent",
                 "assign_teacher", "add_exam", "student_note", "class_status", "interventions_report", "classroom_live"),
     "student": ("study_today", "my_homework"),
     "parent": ("school_update",),
@@ -32,6 +32,7 @@ PROMPT = {
 - mark_attendance: mark attendance ("sab present hain, Aarav absent", "mark everyone present except Diya").
 - assign_homework: give homework, a worksheet or a quiz on a topic to a class, possibly with a due date and count.
 - create_quiz: make a quiz from uploaded material or a chapter ("create a 15-question quiz from this chapter").
+- add_content: wants to add or upload teaching content (notes, PDF, textbook, video, worksheet) for a class.
 - add_parent: add a parent and link them to a student ("add Suresh as Rahul's father").
 - assign_teacher: assign another teacher to a subject or class.
 - add_exam: schedule a test or exam for a class.
@@ -56,6 +57,9 @@ HOMEWORK_GIVE_RE = re.compile(r"(homework|home work|assignment|worksheet|quiz|te
                               r"(give|assign|set)\b.*\b(homework|assignment|worksheet)", re.I)
 QUIZ_FROM_RE = re.compile(r"quiz.*(from|se)\b.*(chapter|material|pdf|upload|this|isse|is chapter)|(chapter|material).*(quiz|questions)", re.I)
 CREATE_CLASS_RE = re.compile(r"(create|make|new|bana|banao|start)\b.*\b(class|section|kaksha)|(class|section)\b.*\b(create|bana)", re.I)
+CONTENT_ADD_RE = re.compile(r"(content|material|notes|pdf|video|textbook|worksheet|chapter|study material|सामग्री|कंटेंट|नोट्स|वीडियो)"
+                            r".{0,25}(add|upload|daal|dal|jod|share|डाल|जोड़|जोड|अपलोड|शेयर)|"
+                            r"(add|upload|share|daalna|jodna)\b.{0,15}\b(content|material|notes|pdf|video|textbook|worksheet)", re.I)
 ENROL_RE = re.compile(r"(add|enrol|enroll|jodo|daalo|onboard)\b.*\bstudents?|students?\b.*\b(add|enrol|jodo)", re.I)
 PARENT_ADD_RE = re.compile(r"(add|jodo|link)\b.*\b(father|mother|parent|papa|mummy|maa|guardian)|(father|mother|parent|papa|mummy).*\b(add|link|jodo)", re.I)
 ASSIGN_TEACHER_RE = re.compile(r"assign\b.*\b(teacher|sir|madam|ma'am)?.*\bto\b.*\b(math|science|english|hindi|social|computer|physics|chemistry|biology)", re.I)
@@ -82,6 +86,8 @@ def rules_action(role: str, text: str, live: bool = False) -> str | None:
                                                                     LC.END_RE.search(text) or LC.split_answer(text)[0]))):
         return "classroom_live"
     if role == "teacher":
+        if CONTENT_ADD_RE.search(text) and not ENROL_RE.search(text):
+            return "add_content"
         for name, pat in (("interventions_report", INTERVENE_RE), ("class_status", STATUS_RE), ("create_quiz", QUIZ_FROM_RE),
                           ("create_class", CREATE_CLASS_RE), ("add_parent", PARENT_ADD_RE), ("enrol_students", ENROL_RE),
                           ("assign_teacher", ASSIGN_TEACHER_RE), ("add_exam", EXAM_RE), ("assign_homework", HOMEWORK_GIVE_RE),
@@ -202,8 +208,28 @@ def _create_class(db, uid, text, hi):
 
 def _enrol_students(db, uid, text, hi, created=None):
     c = created or _current_class(db, uid, text)
+    want = re.search(r"(\d{1,3})\s*(?:new |naye |nae |नए |नये )?(students|bachch|स्टूडेंट|बच्च|छात्र)", _digits(text).lower())
     if not c:
-        return {"say": "Which class should I add them to?" if not hi else "Kis class mein jodun?"}
+        classes = store.list_classes(db, uid)
+        if not classes:                      # nothing to add them to yet: offer the next real step instead of a dead end
+            return {"say": ((f"{want.group(1)} naye students jodne ke liye pehle ek class banani hogi. " if want else
+                             "Students jodne ke liye pehle ek class banani hogi. ") +
+                            "Boliye, jaise: Class 8 Maths section B banao. Phir students ke naam boliye ya Classroom screen par list daaliye.") if hi else
+                           ((f"To add {want.group(1)} new students, we first need a class. " if want else "To add students, we first need a class. ") +
+                            "Say, for example: create Class 8 Maths section B. Then tell me their names, or paste the list on the Classroom screen."),
+                    "navigate": {"view": "classroom"}}
+        names = ", ".join(x["name"] for x in classes[:4])
+        return {"say": (f"Kis class mein jodun? Aapki classes: {names}." if hi else f"Which class should I add them to? Your classes: {names}."),
+                "navigate": {"view": "classroom"}}
+    if want and not db.get_kv(f"school:roster:{uid}"):
+        names = _names_after(text, r"names? (are|is)|naam (hain|hai)|:")
+        if not names:                        # "5 new students": ask for the names, they are new records
+            db.set_kv(_names_key(uid), {"class_id": c["id"], "n": int(want.group(1)), "ts": time.time()})
+            return {"say": (f"Theek hai, {c['name']} mein {want.group(1)} naye students. Unke naam boliye, jaise: Riya, Kabir, Asha. "
+                            "Ya Classroom screen par list paste kijiye." if hi else
+                            f"Okay, {want.group(1)} new students for {c['name']}. Tell me their names, for example: Riya, Kabir, Asha. "
+                            "Or paste the list on the Classroom screen."),
+                    "navigate": {"view": "classroom"}}
     draft = db.get_kv(f"school:roster:{uid}") or []
     if draft:
         found, source = draft, "the list you pasted"
@@ -226,6 +252,70 @@ def _enrol_students(db, uid, text, hi, created=None):
         ((f"Maine {c['name']} bana di. " if created else "") + f"Mujhe {n} student record mile. Kya main inhe enrol kar doon?")
     return {"say": say, "pending": {"kind": "school:enrol", "class_id": c["id"], "draft": bool(draft), "ids": ids, "text": c["name"]},
             "data": {"school_changed": True}}
+
+
+def _names_key(uid: str) -> str:
+    return f"school:await_names:{uid}"
+
+
+def awaiting_names(db: DB, uid: str) -> dict | None:
+    w = db.get_kv(_names_key(uid))
+    return w if w and time.time() - w.get("ts", 0) < 600 else None
+
+
+NAME_SPLIT = re.compile(r"\s*(?:,|،|\band\b|\baur\b|\bतथा\b|\bऔर\b|।|\n)\s*", re.I)
+
+
+def take_names(db: DB, uid: str, text: str, hi: bool) -> dict | None:
+    """The utterance after "Unke naam boliye": the new students' names. Read back; created only after a spoken yes."""
+    w = awaiting_names(db, uid)
+    if not w:
+        return None
+    db.set_kv(_names_key(uid), None)
+    raw = re.sub(r"(?i)^.*?\b(names? (are|is)|naam (hain|hai)|naam)\b[:\s]*", "", text.strip())
+    names = [n.strip(" .") for n in NAME_SPLIT.split(raw) if n.strip(" .")]
+    names = [n for n in names if 1 <= len(n.split()) <= 3 and not re.search(r"\d", n)][:60]
+    if not names:
+        return {"say": "Naam samajh nahi aaye. Ek ek karke boliye, jaise: Riya, Kabir, Asha." if hi else
+                "I didn't catch the names. Say them one by one, for example: Riya, Kabir, Asha."}
+    c = store.get_class(db, w["class_id"])
+    db.set_kv(f"school:roster:{uid}", [{"name": n.title() if n.isascii() else n, "roll_no": "", "parent": None, "language": None} for n in names])
+    note = ((f" Aapne {w['n']} kahe the, mujhe {len(names)} naam mile." if hi else f" You said {w['n']}; I heard {len(names)} names.")
+            if w.get("n") and w["n"] != len(names) else "")
+    say = (f"Yeh {len(names)} students {c['name']} mein jodun: {', '.join(names)}?{note} Haan ya na." if hi else
+           f"Shall I add these {len(names)} students to {c['name']}: {', '.join(names)}?{note} Yes or no.")
+    return {"say": say, "pending": {"kind": "school:enrol", "class_id": c["id"], "draft": True, "ids": None, "text": c["name"]},
+            "navigate": {"view": "classroom"}}
+
+
+def _digits(text: str) -> str:
+    """'पाँच नए students' -> '5 नए students' (number words to digits, so counts can be read in any script)."""
+    from ..guru.spoken import read
+
+    out = text
+    for nb in sorted(read(text).numbers, key=lambda n: -n.start):
+        if nb.value.denominator == 1 and nb.text:
+            out = out.replace(nb.text, str(nb.value.numerator), 1) if nb.text in out else out
+    return out
+
+
+def _add_content(db, uid, text, hi):
+    """'Mujhe content add karna hai': open the real upload form on the Classroom screen and say what it takes."""
+    c = _current_class(db, uid, text)
+    kind = next((k for k, pat in (("video", r"video|वीडियो|youtube"), ("textbook", r"textbook|kitaab|किताब"), ("worksheet", r"worksheet"),
+                                   ("notes", r"notes|नोट्स|pdf")) if re.search(pat, text, re.I)), None)
+    if not c and not store.list_classes(db, uid):
+        return {"say": ("Content kisi class ke liye jodte hain, aur abhi koi class nahi hai. Pehle boliye, jaise: Class 8 Maths banao." if hi else
+                        "Content is added to a class, and there is no class yet. First say, for example: create Class 8 Maths."),
+                "navigate": {"view": "classroom"}}
+    target = c["name"] if c else None
+    say = ((f"{target} ke liye " if target else "") + "Classroom screen par 'Add material' khol diya hai. "
+           "Type chuniye (notes, textbook, video, worksheet), file chuniye ya YouTube link daaliye, aur Upload dabaiye. "
+           "PDF ko Guru padhkar sawaal aur samjhaane ke liye taiyaar karega." if hi else
+           (f"For {target}: " if target else "") + "I've opened 'Add material' on the Classroom screen. "
+           "Pick the type (notes, textbook, video, worksheet), choose the file or paste a YouTube link, then press Upload. "
+           "PDFs are processed so Guru can teach and ask questions from them.")
+    return {"say": say, "navigate": {"view": "classroom", "section": "content", "kind": kind, "class_id": c["id"] if c else None}}
 
 
 def _mark_attendance(db, uid, text, hi):

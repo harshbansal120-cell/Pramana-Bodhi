@@ -141,7 +141,8 @@ def create_token(purpose: str = "agent", timeout: float = 10.0) -> dict:
         body["liveConnectConstraints"] = {"model": setup["model"], "config": {"responseModalities": ["AUDIO"]}}
         r = httpx.post(f"{API_BASE}/v1beta/auth_tokens", headers=headers, json=body, timeout=timeout)
     if r.status_code >= 400:
-        raise RuntimeError(f"Gemini Live token error {r.status_code}: {r.text[:300]}")
+        from .gnani import upstream_error
+        raise RuntimeError(upstream_error("Gemini Live token", r.status_code, r.text))
     name = r.json().get("name")
     if not name:
         raise RuntimeError("Gemini Live returned no token")

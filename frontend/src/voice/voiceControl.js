@@ -58,8 +58,21 @@ function fieldLabel(el) {
   return [el.getAttribute('aria-label'), el.placeholder, el.name, id?.textContent, el.closest('label')?.textContent].filter(Boolean).join(' ')
 }
 
+// Buttons with consequences (sending, publishing, deleting): a voice "click" asks first and presses only after a yes,
+// because speech recognition can mishear and these cannot be undone.
+const HIGH_IMPACT = /publish|send|bhej|delete|remove|hata|mita|submit|approve|decline|reset|clear|wipe|tell the parent|sign out|unlink|भेज|हटा|मिटा/i
+const YES = /^\s*(yes|yeah|yep|haan|haa|ha|ji haan|ji|ok(ay)?|sure|kar do|dabao|हाँ|हां|जी)\b/i
+const NO = /^\s*(no|nope|nahi|nahin|mat|cancel|rehne do|ruko|नहीं|मत)\b/i
+let pendingClick = null
+
 export function domCommand(text) {
   const t = (text || '').trim()
+  if (pendingClick && Date.now() - pendingClick.at < 30000) {
+    const p = pendingClick
+    if (YES.test(t)) { pendingClick = null; if (document.contains(p.el) && visible(p.el)) { p.el.click(); return { say: '' } } return { say: 'That button is no longer on the screen.' } }
+    if (NO.test(t)) { pendingClick = null; return { say: 'Okay, not pressed.' } }
+  }
+  pendingClick = null
   if (!t || t.split(/\s+/).length > 12) return null
   if (/^\s*(scroll|neeche|niche)\s*(down|neeche|jao|karo)?\s*$|^\s*scroll down/i.test(t)) { window.scrollBy({ top: 500, behavior: 'smooth' }); document.querySelector('.main')?.scrollBy({ top: 500, behavior: 'smooth' }); return { say: '' } }
   if (/^\s*(scroll up|upar (jao|scroll|karo)|upar)\s*$/i.test(t)) { window.scrollBy({ top: -500, behavior: 'smooth' }); document.querySelector('.main')?.scrollBy({ top: -500, behavior: 'smooth' }); return { say: '' } }
@@ -88,6 +101,11 @@ export function domCommand(text) {
   if (!el) return null
   if (el.matches('input[type=file]') || el.querySelector?.('input[type=file]')) return { say: 'Tap the highlighted box to choose the file; browsers need one tap for files.' }
   el.scrollIntoView({ block: 'center', behavior: 'smooth' })
+  const shown = (el.getAttribute('aria-label') || el.title || el.textContent || '').trim().slice(0, 60)
+  if (HIGH_IMPACT.test(shown)) {
+    pendingClick = { el, at: Date.now() }
+    return { say: `Press "${shown}"? Say yes or no. ("${shown}" dabaun? Haan ya na.)` }
+  }
   el.click()
   return { say: '' }
 }

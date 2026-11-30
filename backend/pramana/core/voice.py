@@ -39,9 +39,12 @@ PROMPT = {
     "parent": """- weekly_summary: asks what the child learned this week, what is going well, where to help, or what to practise at home.""",
 }
 from . import family_voice as FV     # Parent Portal commands   # noqa: E402
+from . import student_voice as STV   # student commands added in the engineering audit   # noqa: E402
 
 ACTIONS["parent"] = (*ACTIONS["parent"], *FV.ACTIONS)
 ACTIONS["teacher"] = (*ACTIONS["teacher"], *FV.TEACHER_ACTIONS)
+ACTIONS["student"] = (*ACTIONS["student"], *STV.ACTIONS)
+PROMPT["student"] = PROMPT["student"] + "\n" + STV.PROMPT
 PROMPT["parent"] = PROMPT["parent"] + "\n" + FV.PROMPT
 PROMPT["teacher"] = PROMPT["teacher"] + "\n" + FV.PROMPT_TEACHER
 
@@ -62,6 +65,9 @@ WEEKLY_P_RE = re.compile(r"(is hafte|this week|hafte mein).*(seekha|learn|kiya|d
 
 def rules_action(role: str, text: str) -> str | None:
     if role == "student":
+        own = STV.rules_action(role, text)        # reading help, "how do I think", "mock exam dena hai"
+        if own:
+            return own
         for a, r in (("my_journey", JOURNEY_RE), ("catch_up", CATCH_RE), ("recovery_path", RECOVER_RE), ("mixed_practice", MIXED_RE)):
             if r.search(text):
                 return a
@@ -89,6 +95,8 @@ def handle(db: DB, role: str, uid: str, action: str, text: str, lang: str, child
     hi = lang != "en"
     if action in FV.ACTIONS or action in FV.TEACHER_ACTIONS:
         return FV.handle(db, role, uid, action, text, lang, child_id)
+    if action in STV.ACTIONS:
+        return STV.handle(db, uid, action, text, hi)
     if action == "my_journey":
         j = motivation.journey(db, uid)
         parts = []

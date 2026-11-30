@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react'
-import { api } from '../api.js'
+import { withSession, api } from '../api.js'
 
 // A teacher's own voice for Guru, and the phrases that make it sound like them.
 // Everything here can also be done by voice ("meri awaaz record karo", "yeh phrase jodo: shabaash mere sher",
@@ -20,7 +20,7 @@ function Persona({ p, opts, agent, reload }) {
   const [err, setErr] = useState('')
   const act = async (fn) => { setErr(''); try { await fn(); reload() } catch (e) { setErr(e.message) } }
   const add = () => act(async () => { await api.post(`/api/voice/personas/${p.id}/phrases`, { text: phrase, moment }); setPhrase('') })
-  const del = (id) => act(() => fetch(`/api/voice/personas/${p.id}/phrases/${id}`, { method: 'DELETE' }))
+  const del = (id) => act(() => api.del(`/api/voice/personas/${p.id}/phrases/${id}`))
   const takes = Object.keys(p.meta?.takes || {}).length
   const preview = () => agent.speak({ say: 'Bahut badhiya! Bilkul sahi jawab. Chalo, ab agla sawaal karte hain.', lang: 'hinglish',
     persona_id: p.id, voice: { label: p.has_clone ? `${p.teacher}'s voice (AI)` : `Stand-in voice for ${p.teacher}` } })
@@ -40,7 +40,7 @@ function Persona({ p, opts, agent, reload }) {
       <div className="row wrap">
         <button onClick={() => agent.send(`Meri ${p.subject} wali awaaz record karo`)}>{p.has_clone ? 'Record again' : 'Record my voice'}</button>
         <button className="ghost" onClick={preview}>Hear it</button>
-        {p.consent_at && <audio controls src={`/api/voice/personas/${p.id}/sample`} style={{ height: 32 }} />}
+        {p.consent_at && <audio controls src={withSession(`/api/voice/personas/${p.id}/sample`)} style={{ height: 32 }} />}
         <label className="row small">Speed
           <select value={p.speed} onChange={(e) => act(() => api.patch(`/api/voice/personas/${p.id}`, { speed: Number(e.target.value) }))}>
             {(opts?.speeds || [0.8, 1, 1.2]).map((s) => <option key={s} value={s}>{s < 1 ? 'Slower' : s > 1 ? 'Faster' : 'Normal'}</option>)}
@@ -54,7 +54,7 @@ function Persona({ p, opts, agent, reload }) {
           </label>
         )}
         <span className="grow" />
-        <button className="ghost small danger" onClick={() => { if (window.confirm('Delete this voice, its recording and its phrases?')) act(() => fetch(`/api/voice/personas/${p.id}`, { method: 'DELETE' })) }}>Delete voice</button>
+        <button className="ghost small danger" onClick={() => { if (window.confirm('Delete this voice, its recording and its phrases?')) act(() => api.del(`/api/voice/personas/${p.id}`)) }}>Delete voice</button>
       </div>
 
       <h4>Your phrases <small className="muted">Guru adds them at the right moment; they never change an answer</small></h4>

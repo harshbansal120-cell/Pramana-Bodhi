@@ -1,7 +1,7 @@
 """HTTP routes for the voice agent (all roles) and for users, mounted by `pramana.api`."""
 from __future__ import annotations
 
-from fastapi import APIRouter, File, Form, HTTPException, UploadFile
+from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile
 from pydantic import BaseModel
 
 from .. import config, llm
@@ -10,6 +10,8 @@ from ..speech import assess as SA
 from ..voice import gnani, live, persona as VP
 from ..voice.verbalize import verbalize
 from . import brain, messages as MSG, onboard, tools, users
+from ..uploads import LIMITS, read_limited
+from .. import auth
 
 router = APIRouter(prefix="/api/agent", tags=["agent"])
 db = get_db()
@@ -85,38 +87,74 @@ def brain_health(refresh: bool = False):
 
 
 @router.get("/users")
-def list_users(role: str):
+def list_users(role: str, request: Request):
+    """The profile picker. Without a teacher session, only names: never which children a parent is linked to."""
     if role not in users.ROLES:
         raise HTTPException(400, "role must be student, teacher or parent")
-    return users.list_users(db, role)
+    rows = users.list_users(db, role)
+    s = auth.session_of(request)
+    if auth.enforced() and not (s and s["role"] == "teacher"):
+        rows = [{k: v for k, v in r.items() if k in ("id", "name", "role", "language")} for r in rows]
+    return rows
 
 
 @router.post("/users")
 def create_user(body: UserIn):
+    """A new teacher or parent profile. A parent's children are not linked from here (anyone could claim any child):
+    each becomes a link request the class teacher approves, or the parent links instantly with the child's school code."""
     if not body.name.strip():
         raise HTTPException(400, "name required")
-    return _guard(users.create, db, body.name, body.role, body.language, body.children)
+    wanted = list(body.children or []) if body.role == "parent" else []
+    u = _guard(users.create, db, body.name, body.role, body.language, None if (auth.enforced() and wanted) else body.children)
+    if auth.enforced() and wanted:
+        from ..core import family as F
+        for sid in wanted:
+            st = db.one("SELECT name FROM students WHERE id=?", (sid,))
+            if st:
+                F.request_link(db, u["id"], st["name"])
+        u = {**u, "link_requests": len(wanted)}
+    return u
 
 
 @router.patch("/users/{role}/{user_id}")
-def patch_user(role: str, user_id: str, body: UserPatch):
+def patch_user(role: str, user_id: str, body: UserPatch, request: Request):
+    auth.require_self(request, role, user_id)
     if not users.get(db, role, user_id):
         raise HTTPException(404, "user not found")
     if body.children is not None and role == "parent":
-        users.set_children(db, user_id, body.children)
+        if not auth.enforced():
+            users.set_children(db, user_id, body.children)
+        else:
+            # unlinking is always allowed; linking a new child goes through the teacher (or the child's school code)
+            current = {k["id"] for k in users.children_of(db, user_id)}
+            keep = [c for c in body.children if c in current]
+            users.set_children(db, user_id, keep)
+            from ..core import family as F
+            for sid in set(body.children) - current:
+                st = db.one("SELECT name FROM students WHERE id=?", (sid,))
+                if st:
+                    F.request_link(db, user_id, st["name"])
     return users.update(db, role, user_id, body.name, body.language)
 
 
 @router.post("/turn")
-def turn(body: TurnIn):
-    return _guard(brain.handle, db, body.role, body.user_id, body.text, alternatives=body.alternatives,
-                  detected_language=body.detected_language, view=body.view, child_id=body.child_id, features=body.features,
-                  screen_actions=(body.screen_actions or [])[:60], page=body.page)
+def turn(body: TurnIn, request: Request):
+    auth.require_self(request, body.role, body.user_id)       # the voice turn acts as the signed-in user only
+    res = _guard(brain.handle, db, body.role, body.user_id, body.text, alternatives=body.alternatives,
+                 detected_language=body.detected_language, view=body.view, child_id=body.child_id, features=body.features,
+                 screen_actions=(body.screen_actions or [])[:60], page=body.page)
+    if res.get("persona_id"):
+        auth.remember_speech(res.get("say"), res.get("speak"), res.get("speak_deva"))
+    return res
 
 
 @router.get("/greet")
-def greet(role: str, user_id: str):
-    return _guard(brain.greet, db, role, user_id)
+def greet(role: str, user_id: str, request: Request):
+    auth.require_self(request, role, user_id)
+    res = _guard(brain.greet, db, role, user_id)
+    if res.get("persona_id"):
+        auth.remember_speech(res.get("say"), res.get("speak"), res.get("speak_deva"))
+    return res
 
 
 @router.get("/parent/{parent_id}/children")
@@ -145,8 +183,9 @@ class InterruptedIn(BaseModel):
 
 
 @router.post("/interrupted")
-def interrupted(body: InterruptedIn):
+def interrupted(body: InterruptedIn, request: Request):
     """The browser reports that Guru was cut off mid-reply, so "okay, continue" can resume from there."""
+    auth.require_self(request, body.role, body.user_id)
     brain.interrupted(db, body.role, body.user_id, body.say, max(0, body.spoken_chars))
     return {"ok": True}
 
@@ -180,7 +219,7 @@ async def voice_take(teacher_id: str = Form(...), persona_id: str = Form(...), l
     hi = t.get("language") != "en"
     lang = "hinglish" if hi else "en"
     lines = VP.consent_script(t.get("name", ""), p["subject"], lang)
-    wav = await audio.read()
+    wav = await read_limited(audio, LIMITS["audio"])
     heard = None
     if gnani.available():
         try:
@@ -244,14 +283,26 @@ def parent_messages(parent_id: str, student_id: str | None = None):
     return MSG.for_parent(db, parent_id, student_id)
 
 
+def _own_message(request: Request, mid: int) -> dict:
+    m = MSG.get(db, mid)
+    if not m:
+        raise HTTPException(404, "message not found")
+    s = auth.session_of(request)
+    if auth.enforced() and not (s and (s["role"] == "teacher" or (s["role"] == "parent" and s["user_id"] == m.get("parent_id")))):
+        raise HTTPException(403, "not your message")
+    return m
+
+
 @router.post("/messages/{mid}/read")
-def read_message(mid: int):
+def read_message(mid: int, request: Request):
+    _own_message(request, mid)
     MSG.mark_read(db, [mid])
     return MSG.get(db, mid)
 
 
 @router.post("/messages/{mid}/resolve")
-def resolve_message(mid: int):
+def resolve_message(mid: int, request: Request):
+    _own_message(request, mid)
     MSG.resolve(db, mid)
     return MSG.get(db, mid)
 

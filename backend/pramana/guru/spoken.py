@@ -12,6 +12,7 @@ compare a student's answer with the outputs of known buggy rules without floatin
 from __future__ import annotations
 
 import re
+import unicodedata
 from dataclasses import dataclass, field
 from fractions import Fraction
 from fractions import Fraction as F_
@@ -42,8 +43,28 @@ HI_NUMBERS.pop("saath", None)        # "saath" is far more often "with" than 60
 HI_SCALES = {"sau": 100, "hazaar": 1000, "hazar": 1000, "lakh": 100000}
 
 DEVANAGARI_DIGITS = str.maketrans("०१२३४५६७८९", "0123456789")
-DEVANAGARI_WORDS = {"एक": 1, "दो": 2, "तीन": 3, "चार": 4, "पांच": 5, "पाँच": 5, "छह": 6, "सात": 7, "आठ": 8, "नौ": 9,
-                    "दस": 10, "बीस": 20, "पच्चीस": 25, "तीस": 30, "चालीस": 40, "पचास": 50, "सौ": 100, "आधा": Fraction(1, 2)}
+# Hindi number words in Devanagari, 0-100 (as speech recognisers write them when the student speaks Hindi), with the
+# common spelling variants. Without the full list "पंद्रह" was not read at all and "एक सौ बीस" was read as 20.
+_DEVA = ("शून्य एक दो तीन चार पाँच छह सात आठ नौ दस ग्यारह बारह तेरह चौदह पंद्रह सोलह सत्रह अठारह उन्नीस बीस इक्कीस बाईस "
+         "तेईस चौबीस पच्चीस छब्बीस सत्ताईस अट्ठाईस उनतीस तीस इकतीस बत्तीस तैंतीस चौंतीस पैंतीस छत्तीस सैंतीस अड़तीस "
+         "उनतालीस चालीस इकतालीस बयालीस तैंतालीस चवालीस पैंतालीस छियालीस सैंतालीस अड़तालीस उनचास पचास इक्यावन बावन "
+         "तिरेपन चौवन पचपन छप्पन सत्तावन अट्ठावन उनसठ साठ इकसठ बासठ तिरसठ चौंसठ पैंसठ छियासठ सड़सठ अड़सठ उनहत्तर "
+         "सत्तर इकहत्तर बहत्तर तिहत्तर चौहत्तर पचहत्तर छिहत्तर सतहत्तर अठहत्तर उन्यासी अस्सी इक्यासी बयासी तिरासी "
+         "चौरासी पचासी छियासी सत्तासी अट्ठासी नवासी नब्बे इक्यानवे बानवे तिरानवे चौरानवे पचानवे छियानवे सत्तानवे "
+         "अट्ठानवे निन्यानवे").split()
+_DEVA_VARIANTS = {"पांच": 5, "छः": 6, "छे": 6, "छै": 6, "पन्द्रह": 15, "सत्रा": 17, "अट्ठारह": 18, "उन्नीस": 19, "बाइस": 22,
+                  "तेइस": 23, "सत्ताइस": 27, "अट्ठाइस": 28, "उनतिस": 29, "तैतीस": 33, "चौतीस": 34, "पैतीस": 35, "छत्तिस": 36,
+                  "पैतालीस": 45, "उनसाठ": 59, "चौसठ": 64, "पैसठ": 65, "उनासी": 79, "निन्यानबे": 99, "इक्यानबे": 91,
+                  "सौ": 100, "आधा": Fraction(1, 2), "आधी": Fraction(1, 2)}
+
+
+def _nfc(w: str) -> str:
+    return unicodedata.normalize("NFC", w)
+
+
+DEVANAGARI_WORDS = {_nfc(w): i for i, w in enumerate(_DEVA)}
+DEVANAGARI_WORDS.update({_nfc(w): v for w, v in _DEVA_VARIANTS.items()})
+HI_SCALES.update({_nfc(w): v for w, v in {"सौ": 100, "हज़ार": 1000, "हजार": 1000, "लाख": 100000}.items()})
 
 ORDINAL_DENOMS = {"half": 2, "halves": 2, "third": 3, "thirds": 3, "fourth": 4, "fourths": 4, "quarter": 4,
                   "quarters": 4, "fifth": 5, "fifths": 5, "sixth": 6, "sixths": 6, "seventh": 7, "sevenths": 7,
@@ -54,7 +75,13 @@ ORDINAL_DENOMS = {"half": 2, "halves": 2, "third": 3, "thirds": 3, "fourth": 4, 
 HI_FRACTIONS = {"aadha": Fraction(1, 2), "adha": Fraction(1, 2), "aadhi": Fraction(1, 2), "paav": Fraction(1, 4),
                 "pauna": Fraction(3, 4), "dedh": Fraction(3, 2), "derh": Fraction(3, 2), "dhai": Fraction(5, 2),
                 "dhaai": Fraction(5, 2)}
+HI_FRACTIONS.update({_nfc(w): v for w, v in {"डेढ़": Fraction(3, 2), "ढाई": Fraction(5, 2), "पाव": Fraction(1, 4),
+                                               "पौना": Fraction(3, 4)}.items()})
 HI_MODIFIERS = {"sawa": Fraction(1, 4), "saadhe": Fraction(1, 2), "sadhe": Fraction(1, 2), "paune": Fraction(-1, 4)}
+HI_MODIFIERS.update({_nfc(w): v for w, v in {"सवा": Fraction(1, 4), "साढ़े": Fraction(1, 2), "पौने": Fraction(-1, 4)}.items()})
+# "teen chauthai" = 3/4, "do tihai" = 2/3: Hindi fraction denominators behave like "fourths" / "thirds"
+ORDINAL_DENOMS.update({"chauthai": 4, "chauthaai": 4, "tihai": 3, "tihaai": 3, _nfc("चौथाई"): 4, _nfc("तिहाई"): 3})
+PERCENT_WORDS = ("percent", "per", "pratishat", "प्रतिशत", "percentage", "fisadi", "फ़ीसदी", "फीसदी")
 
 FRACTION_BAR = {"by", "upon", "over", "bata", "baata", "batta", "/", "out-of", "बटा"}
 NEEDS_CONTEXT = {"do"}          # "do" is 2 in Hindi but a verb in English ("I do", "mujhe do")
@@ -101,7 +128,7 @@ DONT_KNOW = ["i don't know", "i dont know", "no idea", "pata nahi", "nahi pata",
 # --------------------------------------------------------------------------- tokenising
 
 def _tokens(text: str) -> list[str]:
-    t = text.translate(DEVANAGARI_DIGITS).replace("−", "-").replace("’", "'")
+    t = _nfc(text).translate(DEVANAGARI_DIGITS).replace("−", "-").replace("’", "'").replace("।", " ")
     t = re.sub(r"(\d)\s*/\s*(\d)", r"\1 / \2", t)
     t = re.sub(r"(\d),(\d{3})", r"\1\2", t)
     t = re.sub(r"(\d)\s*%", r"\1 percent", t)
@@ -136,7 +163,11 @@ def _read_cardinal(toks: list[str], i: int) -> tuple[Fraction, int] | None:
         nxt = _read_cardinal(toks, i + 1)
         if nxt:
             base, j = nxt
-            if base >= 100:                                     # saadhe teen sau = 350: modifier scales too
+            scale_tok = toks[j - 1] if j - 1 > i else ""
+            scale = EN_SCALES.get(scale_tok) or HI_SCALES.get(scale_tok)
+            if base >= 100 and scale and base % scale == 0:      # saadhe teen sau = 350: the modifier scales too
+                return (base / scale + HI_MODIFIERS[tok]) * scale, j
+            if base >= 100:
                 return None
             return base + HI_MODIFIERS[tok], j
     v = _word_value(tok)
@@ -173,7 +204,8 @@ def read(text: str, hindi_context: bool | None = None) -> Reading:
     toks = _tokens(text)
     low = " " + " ".join(toks) + " "
     if hindi_context is None:
-        hindi_context = any(t in HI_NUMBERS or t in HI_FRACTIONS or t in ("hai", "hoga", "bata", "mujhe", "kya") for t in toks)
+        hindi_context = any(t in HI_NUMBERS or t in HI_FRACTIONS or t in DEVANAGARI_WORDS or t in ("hai", "hoga", "bata", "mujhe", "kya")
+                            for t in toks)
     numbers: list[Number] = []
     i = 0
     while i < len(toks):
@@ -210,12 +242,12 @@ def read(text: str, hindi_context: bool | None = None) -> Reading:
             numbers.append(Number(v / ORDINAL_DENOMS[toks[j]], i, j + 1, " ".join(toks[i:j + 1])))
             i = j + 1
             continue
-        pct = j < len(toks) and toks[j] in ("percent", "per", "pratishat", "प्रतिशत", "percentage")
+        pct = j < len(toks) and toks[j] in PERCENT_WORDS
         numbers.append(Number(v, i, j + (1 if pct else 0), " ".join(toks[i:j]), pct))
         i = j + (1 if pct else 0)
     # "half" alone, "a quarter"
     for k, tok in enumerate(toks):
-        if tok in ("half", "quarter") and not any(nb.start <= k < nb.end for nb in numbers):
+        if tok in ("half", "quarter", "chauthai", "चौथाई") and not any(nb.start <= k < nb.end for nb in numbers):
             prev = toks[k - 1] if k else ""
             if prev in ("a", "one", "") or prev not in EN_UNITS:
                 numbers.append(Number(Fraction(1, ORDINAL_DENOMS[tok]), k, k + 1, tok))

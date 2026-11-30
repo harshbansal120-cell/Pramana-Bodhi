@@ -96,6 +96,13 @@ def step(db: DB, call_id: str, digits: str | None = None, speech: str | None = N
         name = (db.one("SELECT name FROM students WHERE id=?", (st["student_id"],)) or {}).get("name")
         return save(_menu(lang, name))
     if st["stage"] == "code":
+        from .. import auth                       # a phone caller cannot try codes endlessly across calls either
+        try:
+            auth.rate_limit(f"ivrp-code:{st.get('caller') or call_id}", 12, 3600)
+        except Exception:
+            db.set_kv(_key(call_id), None)
+            return _step("Bahut zyada koshish ho gayi. Kripya baad mein call kijiye." if hi else "Too many attempts. Please call again later.",
+                         lang, end=True)
         row = db.one("SELECT student_id FROM school_phone_codes WHERE code=?", ((digits or "").strip("#")[:4],))
         if not row:
             st["tries"] = st.get("tries", 0) + 1

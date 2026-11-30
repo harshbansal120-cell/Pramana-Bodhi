@@ -1,4 +1,4 @@
-import { api } from '../api.js'
+import { api, authHeaders } from '../api.js'
 import { createRecorder } from './recorder.js'
 import { BCP, browserText, pickVoice } from './voiceControl.js'
 
@@ -11,7 +11,7 @@ export function speakOnce(res, gnani) {
     const bcp = res.tts_lang || BCP[res.lang] || 'hi-IN'
     if (gnani) {
       try {
-        const r = await fetch('/api/voice/tts', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        const r = await fetch('/api/voice/tts', { method: 'POST', headers: authHeaders({ 'Content-Type': 'application/json' }),
           body: JSON.stringify({ text, lang: res.lang }) })
         if (!r.ok) throw new Error('tts')
         const url = URL.createObjectURL(await r.blob())

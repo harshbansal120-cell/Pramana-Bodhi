@@ -18,13 +18,21 @@ _model = None
 _model_lock = threading.Lock()
 
 
+class EmbeddingUnavailable(RuntimeError):
+    """The search model is not installed or could not be downloaded (offline). Search and the textbook tutor need it."""
+
+
 def _embedder():
     global _model
     with _model_lock:
         if _model is None:
-            from fastembed import TextEmbedding
+            try:
+                from fastembed import TextEmbedding
 
-            _model = TextEmbedding(model_name=config.EMBED_MODEL, cache_dir=str(config.CACHE / "models"))
+                _model = TextEmbedding(model_name=config.EMBED_MODEL, cache_dir=str(config.MODEL_CACHE))
+            except Exception as e:                    # ImportError, or the first download failing without internet
+                raise EmbeddingUnavailable(f"The search model ({config.EMBED_MODEL}) is not available: {type(e).__name__}. "
+                                           "It is downloaded once on first use and needs internet then.") from e
         return _model
 
 

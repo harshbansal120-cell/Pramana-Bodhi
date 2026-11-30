@@ -15,7 +15,9 @@ services:
         value: google:gemini-3.7-flash
       - key: PRAMANA_BULK
         value: google:gemini-3.8-flash
-      # Voice: Gemini Live (uses GEMINI_API_KEY) first, Gnani as the fallback when its key is set.
+      # Voice: Gnani (Prisma + Timbre) first when GNANI_API_KEY is set, Gemini Live (GEMINI_API_KEY) as the fallback.
+      # NOTE: the free plan has no persistent disk, so /var/data (database, uploads) is wiped on every deploy and restart.
+      # Attach a Render disk at /var/data on a paid plan to keep data.
       - key: PRAMANA_VOICE
         value: auto
       - key: GEMINI_LIVE_MODEL

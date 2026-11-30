@@ -16,6 +16,7 @@ from ..db import get_db
 from ..llm import LLMError, LLMUnavailable
 from . import (curriculum, debate, dna, experiments, interventions, lingua, memory, mistakes, problems as P, radar, session as S,
                simulator, transfer, twin, working)
+from ..uploads import LIMITS, read_limited
 
 router = APIRouter(prefix="/api/guru", tags=["guru-insight"])
 db = get_db()
@@ -189,7 +190,7 @@ def check_working(student_id: str, body: WorkingIn):
 async def check_working_image(student_id: str, file: UploadFile = File(...), narration: str = Form(""),
                               use_lesson_problem: bool = Form(True)):
     lang = _lang(student_id)
-    data = await file.read()
+    data = await read_limited(file, LIMITS["image"])
     if len(data) > 8_000_000:
         raise HTTPException(413, "image too large (8 MB max)")
     with tempfile.TemporaryDirectory() as tmp:

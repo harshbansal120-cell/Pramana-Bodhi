@@ -53,6 +53,15 @@ class GnaniError(RuntimeError):
     pass
 
 
+def upstream_error(service: str, status: int, body: str) -> str:
+    """What the client is told about a provider failure: the status and a category. The provider's own response body is
+    logged here, server-side, and never passed to the browser (it can echo request details)."""
+    logging.getLogger("pramana.voice").warning("%s error %s: %s", service, status, (body or "")[:300])
+    kind = ("the API key was rejected" if status in (401, 403) else "rate limit or quota reached" if status == 429 else
+            "the request was not accepted" if 400 <= status < 500 else "the service had an error")
+    return f"{service} error {status}: {kind}"
+
+
 class GnaniUnavailable(GnaniError):
     """No API key configured."""
 
@@ -74,7 +83,7 @@ def _stt_once(audio: bytes, filename: str, content_type: str, fields: dict, time
     except httpx.HTTPError as e:
         raise GnaniError(f"Could not reach Gnani STT: {e}") from e
     if r.status_code >= 400:
-        raise GnaniError(f"Gnani STT error {r.status_code}: {r.text[:300]}")
+        raise GnaniError(upstream_error("Gnani STT", r.status_code, r.text))
     data = r.json()
     if data.get("success") is False:
         raise GnaniError(f"Gnani STT failed: {data}")
@@ -164,7 +173,7 @@ def synthesize(text: str, lang: str = "en", *, voice: str | None = None, speed: 
     except httpx.HTTPError as e:
         raise GnaniError(f"Could not reach Gnani TTS: {e}") from e
     if r.status_code >= 400:
-        raise GnaniError(f"Gnani TTS error {r.status_code}: {r.text[:300]}")
+        raise GnaniError(upstream_error("Gnani TTS", r.status_code, r.text))
     path.write_bytes(r.content)
     log.info("voice tts provider=gnani cached=0 chars=%d ms=%d", len(text), (time.time() - t0) * 1000)
     return r.content, r.headers.get("content-type", mime)
@@ -182,7 +191,7 @@ def clone_embedding(reference_wav: bytes, timeout: float = 60.0) -> dict:
     except httpx.HTTPError as e:
         raise GnaniError(f"Could not reach Gnani voice cloning: {e}") from e
     if r.status_code >= 400:
-        raise GnaniError(f"Gnani voice cloning error {r.status_code}: {r.text[:300]}")
+        raise GnaniError(upstream_error("Gnani voice cloning", r.status_code, r.text))
     data = r.json()
     emb = ((data.get("data") or {}).get("voice_clone_embedding")) if isinstance(data, dict) else None
     if data.get("success") is False or not emb or not emb.get("embedding"):

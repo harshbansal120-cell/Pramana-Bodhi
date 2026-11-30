@@ -303,7 +303,7 @@ function OfflineCard({ role, student, agent, intent }) {
   )
 }
 
-function PhoneSim({ agent, classId, intent }) {
+function PhoneSim({ agent, classId, intent, isTeacher }) {
   const [call, setCall] = useState(null)
   const [log, setLog] = useState([])
   const [digits, setDigits] = useState('')
@@ -322,7 +322,7 @@ function PhoneSim({ agent, classId, intent }) {
     if (call?.expect?.digits && d.length >= call.expect.digits) step({ digits: d })
     else if (k === '#') step({ digits: d })
   }
-  useEffect(() => { if (classId) api.get(`/api/ivr/codes/${classId}`).then(setCodes).catch(() => {}) }, [classId])
+  useEffect(() => { if (classId && isTeacher) api.get(`/api/ivr/codes/${classId}`).then(setCodes).catch(() => {}) }, [classId, isTeacher])   // link codes: teachers only
   useEffect(() => { if (intent?.id === 'phone_call') dial() }, [intent])  // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!call) return undefined
@@ -372,7 +372,7 @@ export default function Modes({ role, user, agent, setPage, onSwitchStudent, stu
         <GroupPractice user={user} agent={agent} intent={intent} lang={lang} />
         <JoinClass agent={agent} intent={intent} lang={lang} />
         <OfflineCard role={role} student={student} agent={agent} intent={intent} />
-        <PhoneSim agent={agent} classId={classes[0]?.id} intent={intent} />
+        <PhoneSim agent={agent} classId={classes[0]?.id} intent={intent} isTeacher={role === 'teacher'} />
       </div>
     </div>
   )

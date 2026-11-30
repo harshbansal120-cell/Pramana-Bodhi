@@ -25,7 +25,7 @@ from ..db import DB
 from . import family as F
 
 ACTIONS = ("parent_overview", "child_journey", "why_struggling", "attendance_report", "absence_info", "homework_status",
-           "compare_tests", "home_learning", "achievements", "weekly_briefing", "talk_to_teacher", "link_child")
+           "compare_tests", "home_learning", "achievements", "weekly_briefing", "talk_to_teacher", "link_child", "child_thinking")
 TEACHER_ACTIONS = ("link_requests",)
 
 PROMPT = """- parent_overview: asks generally how the child is doing right now (learning, attendance, homework together).
@@ -39,7 +39,8 @@ PROMPT = """- parent_overview: asks generally how the child is doing right now (
 - achievements: asks what the child did well, milestones, improvements, things to celebrate.
 - weekly_briefing: asks for the weekly report or briefing, or what happened this week overall.
 - talk_to_teacher: wants to talk to, message, or meet the teacher (set message to the content if they already said it).
-- link_child: tells their child's name or school code to link their child."""
+- link_child: tells their child's name or school code to link their child.
+- child_thinking: asks how the child thinks, their learning style, personality, intelligence or "type" of learner."""
 
 PROMPT_TEACHER = """- link_requests: asks about parents waiting to be linked to a student, or approves one ("approve Meena")."""
 
@@ -62,6 +63,8 @@ TEACHER_RE = re.compile(r"(talk to (his|her|the|my child'?s)? ?(\w+ )?teacher|te
                         r"parent.?teacher meeting|ptm|teacher ko (message|bata)|message (the )?teacher|मिलना)", re.I)
 LINK_RE = re.compile(r"(\b\d{4}\b|link (my )?(child|son|daughter)|mera (beta|bachcha|beti) .+ hai|my (son|daughter|child) is|"
                      r"(beta|beti|bachche) ka naam|jodo|connect)", re.I)
+THINKING_RE = re.compile(r"(kaise sochta|kaise sochti|how does (he|she|my child) think|thinking (pattern|style)|learning style|"
+                         r"type of (learner|student)|personality|intelligen|dimaag kaisa|कैसे सोचता|कैसे सोचती|सीखने का तरीका)", re.I)
 APPROVE_RE = re.compile(r"(approve|manzoor|haan jodo|link karo)\s+(\w+)", re.I)
 CONTENT_RE = re.compile(r"(?:\bthat\b|\bki\b|\bko bata(?:o|iye|na)?\b|\bkehna hai\b|:)\s*(.{6,})$", re.I)
 
@@ -71,7 +74,7 @@ def rules_action(role: str, text: str) -> str | None:
         return "link_requests" if re.search(r"(link|linking|jodne) (request|ki request)|parents? waiting|approve \w+", text, re.I) else None
     if role != "parent":
         return None
-    for a, r in (("talk_to_teacher", TEACHER_RE), ("why_struggling", WHY_RE), ("absence_info", ABSENT_RE), ("compare_tests", COMPARE_RE),
+    for a, r in (("child_thinking", THINKING_RE), ("talk_to_teacher", TEACHER_RE), ("why_struggling", WHY_RE), ("absence_info", ABSENT_RE), ("compare_tests", COMPARE_RE),
                  ("weekly_briefing", BRIEF_RE), ("attendance_report", ATT_RE), ("home_learning", HOME_RE), ("achievements", ACH_RE),
                  ("child_journey", JOURNEY_RE), ("parent_overview", OVERVIEW_RE)):
         if r.search(text):
@@ -115,6 +118,15 @@ def handle(db: DB, role: str, uid: str, action: str, text: str, lang: str, child
         return {"say": F.journey(db, child_id, lang)["say"], "navigate": {"view": "journey", "child": child_id}}
     if action == "why_struggling":
         return {"say": F.why_struggling(db, child_id, lang), "navigate": {"view": "journey", "child": child_id}}
+    if action == "child_thinking":
+        # never a personality, intelligence or learning-style label: say what the answers show, and what they cannot show
+        j = F.journey(db, child_id, lang)
+        lead = ("Practice ke jawabon se bachche ki personality, buddhi ya 'learning style' pata nahi chalti, isliye main aisa koi label nahi dungi. "
+                "Jo jawabon mein dikhta hai woh yeh hai: " if hi else
+                "Practice answers can't show a child's personality, intelligence or 'learning style', so I won't give a label like that. "
+                "What the answers do show: ")
+        return {"say": lead + F.why_struggling(db, child_id, lang) + (" " + j["say"] if j["say"] else ""),
+                "navigate": {"view": "journey", "child": child_id}}
     if action == "attendance_report":
         return {"say": F.attendance(db, child_id, lang)["say"], "navigate": {"view": "attendance", "child": child_id}}
     if action == "absence_info":

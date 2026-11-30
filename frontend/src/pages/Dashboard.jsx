@@ -113,14 +113,19 @@ export default function Dashboard({ student, openSource, startPractice }) {
   const [sel, setSel] = useState(null)
   const [units, setUnits] = useState([])
 
+  const [loadErr, setLoadErr] = useState('')
+  const [tries, setTries] = useState(0)
+  const retry = () => { setLoadErr(''); setTries((t) => t + 1) }
   useEffect(() => {
     setSel(null)
-    api.get(`/api/students/${student.id}/dashboard`).then(setDash)
-    api.get(`/api/graph?student_id=${student.id}`).then(setGraph)
-    api.get(`/api/students/${student.id}/schedule`).then(setPlan)
-  }, [student.id])
+    const fail = (e) => setLoadErr(e.message)          // was: a failed request left "Loading…" on screen forever
+    api.get(`/api/students/${student.id}/dashboard`).then(setDash).catch(fail)
+    api.get(`/api/graph?student_id=${student.id}`).then(setGraph).catch(fail)
+    api.get(`/api/students/${student.id}/schedule`).then(setPlan).catch(() => {})
+  }, [student.id, tries])
   useEffect(() => { if (sel) api.get(`/api/concepts/${sel}/units`).then(setUnits) }, [sel])
 
+  if (loadErr && (!dash || !graph)) return <div className="page"><p className="note bad" role="alert">Could not load this page: {loadErr}</p><button className="ghost" onClick={retry}>Try again</button></div>
   if (!dash || !graph) return <p className="muted page">Loading…</p>
   if (graph.nodes.length === 0) {
     return <div className="page"><h1>Dashboard</h1><p className="note warn">There is no concept map yet. Ingest a

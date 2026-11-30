@@ -236,15 +236,25 @@ export default function Teacher({ agent, focus }) {
     }
   }, [focus])  // eslint-disable-line react-hooks/exhaustive-deps
   const seed = async () => {
+    if (busy) return
     setBusy('seed'); setError('')
-    const { job_id } = await api.post('/api/guru/teacher/demo-class?n=42')
-    const poll = async () => {
-      const j = await api.get(`/api/guru/teacher/jobs/${job_id}`)
-      if (j.status === 'done') { setBusy(''); refresh() } else { setBusy(`seed ${j.done}/${j.total}`); setTimeout(poll, 800) }
-    }
-    poll()
+    try {
+      const { job_id } = await api.post('/api/guru/teacher/demo-class?n=42')
+      let misses = 0
+      const poll = async () => {
+        try {
+          const j = await api.get(`/api/guru/teacher/jobs/${job_id}`)
+          if (j.status === 'done') { setBusy(''); refresh() }
+          else if (j.status === 'failed' || j.status === 'unknown') { setBusy(''); setError(`Demo class failed: ${j.error || 'the job stopped'}`); refresh() }
+          else { setBusy(`seed ${j.done}/${j.total}`); setTimeout(poll, 800) }
+        } catch (e) {                                  // a network blip: retry a few times, then give the button back
+          if (++misses < 5) setTimeout(poll, 1500); else { setBusy(''); setError(e.message) }
+        }
+      }
+      poll()
+    } catch (e) { setBusy(''); setError(e.message) }
   }
-  const unseed = async () => { await fetch('/api/guru/teacher/demo-class', { method: 'DELETE' }); refresh() }
+  const unseed = async () => { try { await api.del('/api/guru/teacher/demo-class'); refresh() } catch (e) { setError(e.message) } }
   const makePractice = async () => setPractice(await api.post('/api/guru/teacher/practice', { ...pForm, n: 5 }))
   const makeOral = async () => setOral(await api.get(`/api/guru/teacher/oral/${pForm.concept}?lang=${pForm.lang}`))
   const doUpload = async (e) => {

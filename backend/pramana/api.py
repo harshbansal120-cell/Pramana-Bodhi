@@ -9,12 +9,14 @@ import time
 import uuid
 from pathlib import Path
 
-from fastapi import FastAPI, File, Form, HTTPException, UploadFile
+from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
+from . import auth
+from .uploads import DOCUMENTS, LIMITS, VIDEO, read_limited, safe_suffix
 from . import config, extras, grounding, llm
 from .assess import generate as G
 from .assess import report as R
@@ -44,10 +46,41 @@ async def _timing(request, call_next):
     path = request.url.path
     if path.startswith(("/api/agent", "/api/voice", "/api/guru/turn", "/api/guru/start")):
         logging.getLogger("pramana.http").info("%s %s %d ms=%d", request.method, path, response.status_code, (time.time() - t0) * 1000)
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")    # uploaded files are never sniffed into HTML/script
     return response
 app.add_middleware(CORSMiddleware, allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
                    allow_methods=["*"], allow_headers=["*"])
 db = get_db()
+auth.install(app)            # sessions and access rules for every /api route (see auth.py)
+
+
+class SessionIn(BaseModel):
+    role: str
+    user_id: str
+
+
+@app.post("/api/auth/session")
+def auth_session(body: SessionIn):
+    """Signing in (voice, profile tap, shared device, new profile) ends here: a token bound to this user and role."""
+    if body.role not in ("student", "teacher", "parent"):
+        raise HTTPException(400, "role must be student, teacher or parent")
+    return {"token": auth.issue(db, body.role, body.user_id), "role": body.role, "user_id": body.user_id}
+
+
+@app.get("/api/auth/me")
+def auth_me(request: Request):
+    s = auth.session_of(request)
+    if not s:
+        raise HTTPException(401, "not signed in")
+    return s
+
+
+@app.post("/api/auth/logout")
+def auth_logout(request: Request):
+    token = request.headers.get(auth.HEADER)
+    if token:
+        auth.revoke(db, token)
+    return {"ok": True}
 _index: HybridIndex | None = None
 
 
@@ -58,10 +91,21 @@ def index() -> HybridIndex:
     return _index
 
 
+def refresh_index() -> None:
+    """New units were embedded outside a Library job (Guru or school uploads): make them searchable by the tutor now."""
+    if _index is not None:
+        try:
+            _index.reload()
+        except Exception as e:                        # never break an upload over the search index
+            logging.getLogger("pramana").warning("index reload failed: %s", e)
+
+
 def _llm_guard(fn, *args, **kwargs):
+    from .embed import EmbeddingUnavailable
+
     try:
         return fn(*args, **kwargs)
-    except LLMUnavailable as e:
+    except (LLMUnavailable, EmbeddingUnavailable) as e:
         raise HTTPException(503, str(e))
     except LLMError as e:
         raise HTTPException(502, str(e))
@@ -157,11 +201,11 @@ async def ingest_upload(kind: str = Form(...), title: str = Form(""), youtube_ur
             raise HTTPException(400, "could not read a YouTube video id from that URL")
         spec["youtube"] = vid
     elif file is not None:
-        suffix = Path(file.filename or "").suffix.lower()
-        if kind != "video" and suffix != ".pdf":
+        if kind != "video" and Path(file.filename or "").suffix.lower() != ".pdf":
             raise HTTPException(400, "slides and textbooks must be PDF files")
-        dest = config.RAW / f"{sid}{suffix if kind == 'video' else '.pdf'}"
-        dest.write_bytes(await file.read())
+        ext = safe_suffix(file.filename, VIDEO if kind == "video" else DOCUMENTS)
+        dest = config.RAW / f"{sid}.{ext}"
+        dest.write_bytes(await read_limited(file, LIMITS["video" if kind == "video" else "document"]))
         spec["path"] = str(dest)
     else:
         raise HTTPException(400, "provide a file or a YouTube URL")
@@ -180,7 +224,7 @@ def rebuild_graph():
 
 @app.get("/api/search")
 def search(q: str, k: int = 8):
-    hits = index().search(q, k=k)
+    hits = _llm_guard(index().search, q, k=k)
     return [dict(unit_view(db, h.unit_id, False), score=round(h.dense, 3)) for h in hits]
 
 
@@ -293,7 +337,8 @@ class ChatIn(BaseModel):
 
 
 @app.post("/api/chat")
-def chat(body: ChatIn):
+def chat(body: ChatIn, request: Request):
+    auth.require_student(request, body.student_id)
     return _llm_guard(grounding.answer, db, index(), body.student_id, body.message, body.allow_outside)
 
 
@@ -319,7 +364,8 @@ class AnswerIn(BaseModel):
 
 
 @app.post("/api/assessments")
-def create_assessment(body: AssessmentIn):
+def create_assessment(body: AssessmentIn, request: Request):
+    auth.require_student(request, body.student_id)
     if not db.one("SELECT 1 FROM concepts"):
         raise HTTPException(409, "No concept graph yet. Ingest a course first.")
     out = _llm_guard(G.create_assessment, db, body.student_id, body.mode, body.concept_ids,
@@ -330,13 +376,22 @@ def create_assessment(body: AssessmentIn):
     return out
 
 
+def _own_assessment(request: Request, assessment_id: str) -> None:
+    row = db.one("SELECT student_id FROM assessments WHERE id=?", (assessment_id,))
+    if not row:
+        raise HTTPException(404, "assessment not found")
+    auth.require_student(request, row["student_id"])
+
+
 @app.post("/api/assessments/{assessment_id}/answer")
-def answer(assessment_id: str, body: AnswerIn):
+def answer(assessment_id: str, body: AnswerIn, request: Request):
+    _own_assessment(request, assessment_id)
     return _llm_guard(R.submit_answer, db, assessment_id, body.idx, body.response)
 
 
 @app.get("/api/assessments/{assessment_id}/report")
-def report(assessment_id: str):
+def report(assessment_id: str, request: Request):
+    _own_assessment(request, assessment_id)
     return _llm_guard(R.build_report, db, assessment_id)
 
 
@@ -397,7 +452,18 @@ _DIST = config.ROOT / "frontend" / "dist"
 if _DIST.exists():
     app.mount("/assets", StaticFiles(directory=_DIST / "assets"), name="assets")
 
+    _DIST_ROOT = _DIST.resolve()
+
     @app.get("/{path:path}")
     def spa(path: str):
-        target = _DIST / path
-        return FileResponse(target if path and target.is_file() else _DIST / "index.html")
+        """Files of the built frontend, else index.html. The resolved path must stay inside the build folder: without this
+        check `/..%2F..%2F<file>` or an absolute path (`/C:%5C...`, `//var/data/...`) served any file the server could read."""
+        if path.startswith("api/"):
+            raise HTTPException(404, "not found")
+        try:
+            target = (_DIST_ROOT / path).resolve()
+        except (OSError, ValueError):
+            target = None
+        if path and target is not None and target.is_relative_to(_DIST_ROOT) and target.is_file():
+            return FileResponse(target)
+        return FileResponse(_DIST_ROOT / "index.html")

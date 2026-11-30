@@ -147,6 +147,8 @@ def request_link(db: DB, parent_id: str, child_name: str, code: str | None = Non
     name = (child_name or "").strip()
     code = re.sub(r"\D", "", code or "")[:4]
     if code:
+        from .. import auth                       # 4-digit codes: guessing them must be slow
+        auth.rate_limit(f"linkcode:{parent_id}", 8, 3600)
         row = db.one("SELECT student_id FROM school_phone_codes WHERE code=?", (code,))
         if not row:
             return {"ok": False, "status": "bad_code", "message": "That code was not found. Ask the class teacher for your child's 4-digit code."}

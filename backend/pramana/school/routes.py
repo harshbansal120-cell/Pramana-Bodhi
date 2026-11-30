@@ -7,12 +7,14 @@ import threading
 import time
 import uuid
 
-from fastapi import APIRouter, File, Form, HTTPException, UploadFile
+from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile
 from pydantic import BaseModel
 
 from .. import config
 from ..db import get_db
 from . import assign, insight, store
+from ..uploads import CONTENT, LIMITS, VIDEO, read_limited, safe_suffix
+from .. import auth
 
 router = APIRouter(prefix="/api/school", tags=["school"])
 db = get_db()
@@ -164,6 +166,8 @@ def _start_ingest(spec: dict, content_id: int) -> str:
             old = store.get_content(db, content_id)["concept_ids"]
             db.x("UPDATE school_content SET status='ready', concept_ids=? WHERE id=?", (json.dumps(sorted(set(old) | set(concepts))), content_id))
             db.x("UPDATE jobs SET status='done', progress=1 WHERE id=?", (job_id,))
+            from ..api import refresh_index
+            refresh_index()                            # the textbook tutor sees the new material without a restart
         except Exception as e:
             log(f"FAILED: {type(e).__name__}: {e}")
             db.x("UPDATE school_content SET status='failed' WHERE id=?", (content_id,))
@@ -185,10 +189,10 @@ async def upload_content(class_id: str, kind: str = Form(...), title: str = Form
     title = title or (file.filename if file else url) or kind
     sid, path = None, None
     if file is not None:
-        suffix = (file.filename or "").rsplit(".", 1)[-1].lower() if "." in (file.filename or "") else "bin"
+        suffix = safe_suffix(file.filename, CONTENT)      # allow-list: never .html/.svg/.js, never a path separator
         slug = re.sub(r"[^a-z0-9]+", "-", title.lower()).strip("-")[:40] or kind
         dest = config.RAW / f"school-{slug}-{uuid.uuid4().hex[:4]}.{suffix}"
-        dest.write_bytes(await file.read())
+        dest.write_bytes(await read_limited(file, LIMITS["video" if suffix in VIDEO else "document"]))
         path = str(dest)
         if suffix == "pdf" and kind in ("notes", "textbook", "slides", "homework", "worksheet", "question_bank"):
             sid = f"school-{slug}-{uuid.uuid4().hex[:4]}"
@@ -239,8 +243,9 @@ class ExplainIn(BaseModel):
 
 
 @router.post("/content/{content_id}/explain")
-def explain_passage(content_id: int, body: ExplainIn):
+def explain_passage(content_id: int, body: ExplainIn, request: Request):
     """'Explain the third paragraph': a grounded explanation of one passage of the teacher's material."""
+    auth.require_student(request, getattr(body, "student_id", None))
     from .. import llm
 
     c = _g(store.get_content, db, content_id)
@@ -327,12 +332,14 @@ def student_view(aid: int, student_id: str):
 
 
 @router.post("/assignments/{aid}/answer")
-def answer(aid: int, body: AnswerIn):
+def answer(aid: int, body: AnswerIn, request: Request):
+    auth.require_student(request, body.student_id)
     return _g(assign.save_answer, db, aid, body.student_id, body.idx, body.response)
 
 
 @router.post("/assignments/{aid}/submit")
-def submit(aid: int, body: SubmitIn):
+def submit(aid: int, body: SubmitIn, request: Request):
+    auth.require_student(request, body.student_id)
     return _g(assign.submit, db, aid, body.student_id, body.answers)
 
 

@@ -310,6 +310,17 @@ cd backend && python -m pramana.cli serve            # → http://127.0.0.1:8000
 
 ## Testing and evidence
 
+[![CI](https://github.com/harshbansal120-cell/Pramana2/actions/workflows/ci.yml/badge.svg)](https://github.com/harshbansal120-cell/Pramana2/actions/workflows/ci.yml)
+
+**Every push is verified automatically** by GitHub Actions ([.github/workflows/ci.yml](.github/workflows/ci.yml)). It runs with no secrets: `tests/conftest.py` blanks all provider keys, so no paid API is called, and only `tests/live/` is skipped.
+
+| CI job | What it runs |
+|---|---|
+| Backend (Python 3.11 and 3.13) | Compile every Python file; import all backend modules and build the FastAPI app (`scripts/ci_import_check.py`); full `pytest` |
+| Frontend | `npm ci`, Vitest unit tests, production build |
+| Demo smoke test | The whole interactive tour in headless Chrome against the built files only, at 3 screen widths |
+| Docker | Builds the deployment image |
+
 | Check | Result (30 Nov 2026) | Run |
 |---|---|---|
 | Backend tests | **378 passed**, 7 skipped (live-provider tests skip without keys) | `python -m pytest -q` |

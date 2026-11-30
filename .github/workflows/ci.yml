@@ -1,0 +1,150 @@
+# Continuous integration: every push and pull request is verified automatically.
+#
+#   backend   Python syntax check, import check of every module, and the full pytest suite (Python 3.11 and 3.13)
+#   frontend  Vitest unit tests and the production build (Vite)
+#   demo      End-to-end smoke test of the interactive demo in headless Chrome, against the built files only
+#   docker    The deployment image builds
+#
+# No secrets are needed or used. tests/conftest.py blanks every provider key (Gemini, Anthropic, Gnani) unless
+# PRAMANA_LIVE_TESTS=1, so paid providers are never called; tests/live/ is skipped. Without keys the app runs on its
+# built-in fallbacks (rules brain, browser voice), which is exactly what the suite exercises.
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    name: Backend (Python ${{ matrix.python }})
+    needs: frontend                  # tests/test_hardening.py serves the built frontend; without it 8 tests would skip
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.11", "3.13"]     # 3.11 = the Docker image; 3.13 = development
+    env:
+      PRAMANA_AUTH: "off"            # functional tests call routes directly; tests/test_auth.py turns enforcement on itself
+      PRAMANA_MODEL_CACHE: ${{ github.workspace }}/.cache/pramana-models   # embedding model, cached between runs
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+          cache: pip
+          cache-dependency-path: requirements.txt
+
+      - name: Cache the embedding model
+        uses: actions/cache@v4
+        with:
+          path: .cache/pramana-models
+          key: fastembed-${{ runner.os }}-${{ hashFiles('requirements.txt') }}
+
+      - name: Get the frontend build (from the frontend job)
+        uses: actions/download-artifact@v4
+        with:
+          name: frontend-dist
+          path: frontend/dist
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Syntax check (compile every Python file)
+        run: python -m compileall -q backend scripts eval tests
+
+      - name: Import check (every backend module + the FastAPI app)
+        run: python scripts/ci_import_check.py
+
+      - name: Run pytest (no API keys; live-provider tests skipped)
+        run: python -m pytest -q -ra
+
+  frontend:
+    name: Frontend (tests + production build)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"         # same as the Dockerfile's build stage
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Unit tests (Vitest)
+        run: npm test
+
+      - name: Production build (Vite)
+        run: npm run build
+
+      - name: Keep the build for the demo smoke test
+        uses: actions/upload-artifact@v4
+        with:
+          name: frontend-dist
+          path: frontend/dist
+          retention-days: 3
+
+  demo-smoke:
+    name: Demo smoke test (headless Chrome, no backend)
+    needs: frontend
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: frontend-dist
+          path: frontend/dist
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Install the test's two dependencies
+        run: pip install httpx websockets
+
+      # Serves only the built files (there is no /api at all) and clicks through the whole guided tour at
+      # 360, 768 and 1366 px. Fails on any /api request, any other-site request (fonts excepted), console errors,
+      # overflow, or a step that does not finish.
+      - name: Run the interactive-demo tour
+        env:
+          CHROME: /usr/bin/google-chrome   # preinstalled on GitHub's Ubuntu runners
+          DEMO_SMOKE_REPORT: demo-smoke-report.json
+        run: python scripts/demo_smoke.py
+
+      - name: Upload the smoke report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: demo-smoke-report
+          path: demo-smoke-report.json
+          if-no-files-found: ignore
+          retention-days: 7
+
+  docker:
+    name: Docker image builds
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the deployment image (same Dockerfile as Render and docker compose)
+        run: docker build -t pramana:ci .

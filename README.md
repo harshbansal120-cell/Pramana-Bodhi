@@ -180,8 +180,6 @@ answer heard → read number + stated steps → compare with the correct rule an
 - Parent–teacher communication by voice or phone.
 - Hinglish lessons for code-mixing students.
 
-**Possible but not built or evaluated:** the grounded tutor (Library + Doubts) works on any uploaded course material. It could hold *exploratory or philosophy discussions* grounded in a set text, or answer *sensitive topics such as sex education* strictly from a school-approved document, since it declines what the document does not cover and shows its sources. These have **not** been tested or designed for: they would need age-appropriate content review, safeguarding and teacher controls first. Guru's diagnostic engine is specific to maths.
-
 ---
 
 ## Architecture

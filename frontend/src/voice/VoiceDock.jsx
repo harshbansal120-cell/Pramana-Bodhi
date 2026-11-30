@@ -1,5 +1,6 @@
 import React, { useState } from 'react'
 import { Icon } from '../components/ui.jsx'
+import { isDemo } from '../demo/state.js'
 
 // The voice bar shown on every page. Voice is the primary interface: from any screen a user can ask a
 // question, change topic, open another screen, send a message or record their voice just by talking.
@@ -36,7 +37,9 @@ export default function VoiceDock({ agent, placeholder, compact, role }) {
         ) : (
           <div className="dock-state">
             <b>{agent.live ? STATE_LABEL[agent.state] : STATE_LABEL.idle}</b>
-            {role !== 'teacher' ? (                 // students and parents: no provider or model jargon
+            {isDemo() ? (                           // the demo plays recordings: no provider diagnostics to show
+              <small className="muted">Demo mode · recorded Gnani voices · replies captured from the real engine</small>
+            ) : role !== 'teacher' ? (               // students and parents: no provider or model jargon
               <small className="muted">{agent.voice ? `${agent.voice.label} · ` : ''}Speak or type in any language{agent.speed !== 1 ? ` · ${agent.speed < 1 ? 'slower' : 'faster'} voice` : ''}</small>
             ) : (
             <small className="muted">

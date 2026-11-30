@@ -21,6 +21,7 @@ import logging
 import re
 
 from .. import config, llm
+from ..keys import missing as _missing
 
 LANGS = {"en": "English", "hinglish": "Hinglish", "hi": "Hindi", "ta": "Tamil", "bn": "Bengali", "mr": "Marathi", "te": "Telugu",
          "kn": "Kannada", "ml": "Malayalam", "gu": "Gujarati", "pa": "Punjabi", "or": "Odia"}
@@ -95,7 +96,8 @@ def translate(text: str, lang: str, terms: str = "en", role: str = "agent", time
     if lang in ("en", "hinglish") or not text.strip():
         return {"text": text, "translated": False, "reason": "source language"}
     if not llm.available(role):
-        return {"text": text, "translated": False, "reason": "no translation model configured; glossary shown instead"}
+        return {"text": text, "translated": False,
+                "reason": _missing("Translation into this language", "GEMINI_API_KEY (or ANTHROPIC_API_KEY)") + " The glossary is shown instead."}
     keep = [en for en in terms_in(text) if en in text.lower()] if terms == "en" else []
     try:
         out = llm.ask(role,

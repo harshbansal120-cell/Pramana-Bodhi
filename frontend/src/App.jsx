@@ -30,6 +30,7 @@ import { listenOnce, speakOnce } from './voice/once.js'
 import { openLive } from './voice/geminiLive.js'
 import { enterDemo, isDemo } from './demo/state.js'
 import DemoLayer from './demo/DemoLayer.jsx'
+import KeyNotice from './components/KeyNotice.jsx'
 
 // Three kinds of user. For each, the first page is a voice conversation; the dashboards are secondary
 // screens that the voice can open. The voice dock is on every page.
@@ -320,7 +321,7 @@ function DemoEntry({ onStart }) {
   )
 }
 
-function Welcome({ onPick, onDemo }) {
+function Welcome({ onPick, onDemo, status }) {
   const [role, setRole] = useState(null)
   const [list, setList] = useState([])
   const [creating, setCreating] = useState(false)
@@ -331,6 +332,7 @@ function Welcome({ onPick, onDemo }) {
       {!role ? (
         <>
           {onDemo && <DemoEntry onStart={onDemo} />}
+          <KeyNotice status={status} where="welcome" />
           <DeviceSignIn onPick={onPick} />
           <VoiceSignIn onPick={onPick} />
           <h2>…or tap who you are</h2>
@@ -477,7 +479,7 @@ export default function App() {
   }, [role, user?.id])  // eslint-disable-line react-hooks/exhaustive-deps
 
   const demoLayer = demo && <DemoLayer role={role} page={page} pick={pick} setPage={setPage} agent={agent} />
-  if (!session) return <>{demo ? <div className="welcome"><div className="brand-logo"><img src="/logo.png" alt="Pramāṇa Bodhi" /></div><p className="muted">Opening the demo… If the tour is closed, use “Resume tour” above to continue, or “Exit demo” to sign in for real.</p></div> : <Welcome onPick={pick} onDemo={startDemo} />}{demoLayer}</>
+  if (!session) return <>{demo ? <div className="welcome"><div className="brand-logo"><img src="/logo.png" alt="Pramāṇa Bodhi" /></div><p className="muted">Opening the demo… If the tour is closed, use “Resume tour” above to continue, or “Exit demo” to sign in for real.</p></div> : <Welcome onPick={pick} onDemo={startDemo} status={status} />}{demoLayer}</>
 
   const signOut = () => {
     agent.stop()
@@ -529,6 +531,7 @@ export default function App() {
       </nav>
 
       <main className={`main on-${page}`}>
+        <KeyNotice status={status} />
         {!online && <div className="offline-banner">Offline: downloaded lessons and practice still work (Modes → Offline). Answers sync when the internet returns.</div>}
         <div className="main-scroll">
           {page === 'shome' && student && <StudentHome student={student} agent={agent} setPage={setPage} refreshKey={refreshKey} />}

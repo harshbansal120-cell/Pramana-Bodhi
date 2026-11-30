@@ -1,10 +1,15 @@
 # Local container run: `docker compose up --build`, then open http://localhost:10000
 #
+# * The landing page offers "Explore the interactive demo": a guided tour that needs no API keys and no sign-in
+#   (it runs entirely in the browser on fictional data), next to normal sign-in.
+# * Normal mode without keys: everything runs on built-in rules and the browser's voice; any feature that needs a
+#   key says "No API key configured" and names the variable to set.
 # * One service: the Dockerfile builds the React app and serves it from the FastAPI backend.
 # * Data (SQLite DB, uploads, LLM cache, embedding model) lives in the named volume `pramana-data`, so it survives
 #   restarts and rebuilds. `docker compose down -v` deletes it.
 # * API keys come from an optional .env file next to this one (see .env.example). Without it the app still starts:
-#   voice falls back to the browser and understanding to the basic rules (shown in /api/agent/brain-health).
+#   voice falls back to the browser and understanding to the basic rules (shown in /api/status "keys" and
+#   /api/agent/brain-health). If your .env has keys but you want to try keyless mode, empty them there.
 services:
   pramana:
     build: .

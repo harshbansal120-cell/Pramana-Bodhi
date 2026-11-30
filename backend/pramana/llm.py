@@ -237,7 +237,8 @@ def text(role: str, system: str, user: str, max_tokens: int = 8000) -> str:
     """One free-text completion. Used by the evaluation judge, which parses its own output format."""
     spec = spec_for(role)
     if not available(role):
-        raise LLMUnavailable(f"No API key for the {role} model ({spec}). Add it to .env.")
+        from .keys import llm_missing
+        raise LLMUnavailable(llm_missing(role, spec))
     provider = _provider(spec)
     if isinstance(provider, _Gnani):
         return provider._chat(system, user, max_tokens)
@@ -290,7 +291,8 @@ def ask(
         if key_path.exists():
             return json.loads(key_path.read_text(encoding="utf-8"))
     if not available(role):
-        raise LLMUnavailable(f"No API key for the {role} model ({spec}). Add it to .env.")
+        from .keys import llm_missing
+        raise LLMUnavailable(llm_missing(role, spec))
     try:
         out = _provider(spec).json(system, user, schema, images, max_tokens, timeout)
         LAST_ERROR.pop(role, None)

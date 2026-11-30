@@ -273,6 +273,10 @@ def _speaks_hindi(text: str) -> bool:
         r"jodo|karo|bolo|bata|dijiye|kijiye|boliye|ko|ki|ka|ke|mein|sunao|awaaz|wala|wali|kaun|kab|abhi|bhi|toh)\b", text.lower()))
 
 
+# a meaning match below this is a guess: without an AI key the reply then says so (clear phrasings score 0.85+)
+GUESS_BELOW = 0.75
+
+
 def _role_rules(role: str, text: str, snapshot: dict) -> dict:
     low = text.lower()
     lang = "hinglish" if _speaks_hindi(text) else "en"
@@ -303,10 +307,11 @@ def _role_rules(role: str, text: str, snapshot: dict) -> dict:
             m = INT.match("student", text)
             if m and m[0] in ACTIONS["student"] and not (m[0] in ("explain", "teach_back", "repeat", "hint", "simpler", "why", "show_solution", "dont_know")
                                                           and not snapshot.get("lesson_active")):
-                return _empty_plan(m[0], reply_language=lang)
+                return _empty_plan(m[0], reply_language=lang, guessed=True if m[1] < GUESS_BELOW else None)
         if not snapshot.get("lesson_active"):
             topic = curriculum.match_topic(text)
-            return _empty_plan("start_topic", concept=topic, reply_language=lang)
+            return _empty_plan("start_topic", concept=topic, reply_language=lang,
+                               guessed=True if (topic is None and len(text.split()) >= 4) else None)
         return _empty_plan("answer", reply_language=lang)
     if role == "teacher":
         if re.search(r"heat ?map|हीटमैप", low):
@@ -321,8 +326,8 @@ def _role_rules(role: str, text: str, snapshot: dict) -> dict:
             return _empty_plan("help", reply_language=lang)
         m = INT.match("teacher", text)                # by meaning, before the default
         if m and m[0] in ACTIONS["teacher"]:
-            return _empty_plan(m[0], reply_language=lang)
-        return _empty_plan("class_question", reply_language=lang)
+            return _empty_plan(m[0], reply_language=lang, guessed=True if m[1] < GUESS_BELOW else None)
+        return _empty_plan("class_question", reply_language=lang, guessed=True)
     # parent
     if re.search(r"\b(home|ghar|help (him|her|my)|kya karein|kaise madad|activity)\b|घर", low):
         return _empty_plan("home_activities", reply_language=lang)
@@ -330,8 +335,8 @@ def _role_rules(role: str, text: str, snapshot: dict) -> dict:
         return _empty_plan("navigate", view="report", reply_language=lang)
     m = INT.match("parent", text)                     # by meaning, before the default
     if m and m[0] in ACTIONS["parent"]:
-        return _empty_plan(m[0], reply_language=lang)
-    return _empty_plan("child_question", reply_language=lang)
+        return _empty_plan(m[0], reply_language=lang, guessed=True if m[1] < GUESS_BELOW else None)
+    return _empty_plan("child_question", reply_language=lang, guessed=True)
 
 
 YES_RE = re.compile(r"^\W*(haan|haa|han|ha|yes|yeah|yep|ji|ji haan|haan ji|sahi|theek hai|thik hai|ok|okay|bilkul|"
@@ -1125,9 +1130,24 @@ def handle(db: DB, role: str, user_id: str, text: str, **kw) -> dict:
         except Exception:                                   # style is a nicety; never let it break a turn
             _log.exception("style observe failed")
     out = _handle(db, role, user_id, text, **kw)
+    out = _say_no_key(out)
     if role == "student" and out.get("say"):
         out = restyle(db, user_id, out)
     return localize(db, role, user_id, text, out)
+
+
+NO_KEY_NOTE = {"en": "No API key is configured, so I understand only common requests right now. ",
+               "hinglish": "API key configure nahi hai, isliye abhi main sirf aam baatein samajh sakti hoon. "}
+
+
+def _say_no_key(out: dict) -> dict:
+    """The rules brain had to guess (nothing matched): say plainly that understanding any phrasing needs a key."""
+    u = out.get("understood") or {}
+    if u.get("source") != "rules" or not (u.get("args") or {}).get("guessed") or llm.available("agent") or not out.get("say"):
+        return out
+    lang = "en" if out.get("lang") == "en" else "hinglish"
+    say = NO_KEY_NOTE[lang] + out["say"]
+    return {**out, "say": say, "speak": verbalize(say, out.get("lang") or lang), "no_key": True}
 
 
 def restyle(db: DB, student_id: str, out: dict) -> dict:

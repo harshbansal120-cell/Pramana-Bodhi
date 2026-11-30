@@ -8,10 +8,10 @@ What has been measured, how, on what data, and what it does and does not show.
 
 | # | What was evaluated | Population / data | Headline result | Baseline | Type |
 |---|---|---|---|---|---|
-| 1 | Backend correctness | 385 pytest tests | **378 passed**, 7 skipped (live-provider tests need keys) | — | Automated tests |
+| 1 | Backend correctness | 392 pytest tests | **385 passed**, 7 skipped (live-provider tests need keys) | — | Automated tests |
 | 2 | Frontend correctness | 53 Vitest tests | **53 passed** | — | Automated tests |
 | 3 | Interactive demo, end to end | 18-step tour × 3 screen widths, headless Chrome, no backend | **18/18 steps** at each width; 0 backend requests; 0 console errors | — | Automated E2E |
-| 4 | Misconception diagnosis in full Guru lessons | **206 simulated students**, 22-turn lessons | Precision **1.00**, recall **0.93**, F1 **0.96**; false labels **0%** (clean and noisy) | Naive one-shot grader: precision 0.88, recall 0.96, F1 0.92; false labels 7.5% (clean) / 20% (noisy) | **Synthetic** |
+| 4 | Misconception diagnosis in full Guru lessons | **206 simulated students**, 22-turn lessons | Precision **1.00**, recall **0.91**, F1 **0.95**; false labels **0%** (clean and noisy) | Naive one-shot grader: precision 0.875, recall 1.00, F1 0.93; false labels 5% (clean) / 25% (noisy) | **Synthetic** |
 | 5 | Reading spoken answers | 34 hand-written utterances (EN, Hinglish, Devanagari, code-mixed) | **34/34** | — | Hand-built test set |
 | 6 | Retrieval (grounded tutor) | 58 answerable questions, 996 indexed units | Hybrid hit@3 **0.845**, hit@8 **1.00**, MRR **0.757** | Dense only: 0.793 / 0.983 / 0.741; BM25 only: 0.828 / 0.897 / 0.662 | Hand-built test set |
 | 7 | Refusal gate | 58 answerable, 10 off-topic, 10 uncovered in-domain questions | Held-out half: 100% answerable passed, 100% off-topic declined, 80% uncovered declined | Without the rare-term rescue: 89.7% answerable passed | Hand-built test set |
@@ -28,7 +28,7 @@ All runs are on 30 Nov 2026. Every row is re-run automatically in CI except 4–
 | Frontend (Vitest) | API client, navigation integrity (voice can reach every page), accessibility helpers, voice control (barge-in, echo), Demo Mode (audio controller, tour engine, router, isolation, data and audio consistency) | `cd frontend && npm test` |
 | Demo smoke (`scripts/demo_smoke.py`) | The whole guided tour on the built files only. Fails on any `/api` request, any other-site request (fonts excepted), console errors, sideways scrolling, unfinished steps, or a story that does not appear on screen | `python scripts/demo_smoke.py` |
 
-**Note on skips:** 8 hardening tests serve the built frontend. Without `frontend/dist` they skip, giving 370 passed, 15 skipped. CI builds the frontend first.
+**Note on skips:** 8 hardening tests serve the built frontend. Without `frontend/dist` they skip, giving 377 passed, 15 skipped. CI builds the frontend first.
 
 **CI:** `.github/workflows/ci.yml` runs on every push. It does a Python syntax check, imports every backend module, runs pytest on Python 3.11 and 3.13, runs the frontend tests and build, runs the demo smoke test, and builds the Docker image.
 
@@ -61,16 +61,16 @@ All runs are on 30 Nov 2026. Every row is re-run automatically in CI except 4–
 
 | | Guru | Naive one-shot |
 |---|---|---|
-| Correct labels / missed / wrong labels | 117 / 9 / **0** | 121 / 5 / 16 |
-| Precision | **1.00** | 0.88 |
-| Recall | 0.93 | **0.96** |
-| F1 | **0.96** | 0.92 |
-| False labels, misconception-free students, clean speech | **0%** | 7.5% |
-| False labels, misconception-free students, noisy speech | **0%** | 20% |
+| Correct labels / missed / wrong labels | 115 / 11 / **0** | 126 / 0 / 18 |
+| Precision | **1.00** | 0.875 |
+| Recall | 0.91 | **1.00** |
+| F1 | **0.95** | 0.93 |
+| False labels, misconception-free students, clean speech | **0%** | 5% |
+| False labels, misconception-free students, noisy speech | **0%** | 25% |
 
 **How to read it:**
-- Every Guru confirmation came after a probe; the median was 3 turns to confirm. Guru asked a speech confirmation ("did you say 15 or 50?") 36 times.
-- **The trade-off is deliberate.** Guru misses 4 more real misconceptions than the naive grader, and in exchange never labels a child who does not hold one.
+- Every Guru confirmation came after a probe; the median was 3 turns to confirm. Guru asked a speech confirmation ("did you say 15 or 50?") 41 times.
+- **The trade-off is deliberate.** Guru misses 11 real misconceptions that the naive grader catches (it stops probing after two follow-ups and teaches instead), and in exchange never labels a child who does not hold one. The naive grader wrongly labels 18 times.
 
 **Spoken-answer reading (part of the same script):** 34 utterances, each with the value a teacher would accept. Guru read **34/34** correctly: 17 English, 11 Hinglish, 3 Devanagari, 3 code-mixed. The set includes hedged answers, reasoning given before or after the answer, Hindi fractions ("teen bata chaar"), "dedh", "saadhe" and "pata nahi".
 
@@ -78,6 +78,7 @@ All runs are on 30 Nov 2026. Every row is re-run automatically in CI except 4–
 - The students are simulated from the same 21 buggy rules the engine knows, so this shows the engine finds the rules it encodes under realistic noise. It says nothing about misconceptions outside the library.
 - The noise model (slips, one kind of mishearing) is simpler than real classroom speech.
 - One seed, so there are no confidence intervals.
+- **The results change when the engine changes.** The figures here are from a 30 Nov 2026 re-run on the current code. An earlier run on 28 Nov reported recall 0.93 (naive: 0.88 precision, 0.96 recall); the lesson code changed in between. The run itself is deterministic: repeated runs on the same code give identical results, regardless of Python's hash seed.
 - The utterance set is small and was written by the developers.
 
 ## 5–7. Retrieval and refusal gate (grounded tutor)
@@ -151,10 +152,10 @@ Estimate accuracy against the hidden truth improves up to session 4, then platea
 ```bash
 pip install -r requirements.txt
 cd frontend && npm ci && npm test && npm run build && cd ..   # frontend tests + the build the backend tests and smoke test use
-python -m pytest -q                                          # backend: expect 378 passed, 7 skipped
+python -m pytest -q                                          # backend: expect 385 passed, 7 skipped
 python scripts/ci_import_check.py                            # every backend module imports
 python scripts/demo_smoke.py                                 # demo tour, 3 widths (needs Google Chrome; set CHROME=path on Linux/macOS)
-python eval/guru_benchmark.py                                # misconception benchmark → eval/results/guru_benchmark.json (deterministic; ~15 min on a laptop)
+python eval/guru_benchmark.py                                # misconception benchmark → eval/results/guru_benchmark.json (deterministic for the same code; ~17 min on a laptop)
 python eval/simulate.py                                      # selection/estimation study → eval/results/simulation.json
 cd backend && python -m pramana.cli ingest && cd ..          # once, for retrieval (downloads the course; no key needed for parsing and embedding)
 python eval/run_retrieval_eval.py                            # retrieval + refusal gate → eval/results/retrieval.json

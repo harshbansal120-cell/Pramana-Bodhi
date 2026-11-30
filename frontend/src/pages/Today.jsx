@@ -107,7 +107,7 @@ function Reader({ student, id, onBack, speakText, register }) {
   const paras = (c?.unit_list || []).flatMap((u) => u.text.split(/\n\s*\n/).map((t) => ({ text: t.trim(), unit: u })).filter((p) => p.text.length > 30))
   const explain = async (i, question) => {
     const r = await api.post(`/api/school/content/${id}/explain`, { student_id: student.id, text: paras[i].text, question: question || 'Explain this simply.' })
-    setExp((x) => ({ ...x, [i]: r.say })); return r.say
+    setExp((x) => ({ ...x, [i]: r.no_key && r.note ? `${r.note} ${r.say}` : r.say })); return r.say
   }
   useEffect(() => register((text) => {
     const n = numberIn(text)

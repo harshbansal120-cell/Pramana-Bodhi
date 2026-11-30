@@ -21,4 +21,5 @@ COPY course.yaml ./
 COPY --from=frontend-build /app/frontend/dist ./frontend/dist
 RUN mkdir -p /var/data
 EXPOSE 10000
-CMD ["sh", "-c", "uvicorn pramana.api:app --app-dir backend --host 0.0.0.0 --port ${PORT:-10000}"]
+# The first log line says where to open the app (the landing page, with "Explore the interactive demo").
+CMD ["sh", "-c", "echo \"Pramana Bodhi is starting: open http://localhost:${PORT:-10000} (landing page with the interactive demo)\" && uvicorn pramana.api:app --app-dir backend --host 0.0.0.0 --port ${PORT:-10000}"]

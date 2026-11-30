@@ -159,10 +159,10 @@ time an answer matches a rule, as a one-shot grader would.
 
 | | Guru (probe, then confirm) | Naive (label on first match) |
 |---|---|---|
-| Precision | **1.00** | 0.88 |
-| Recall | 0.93 | 0.96 |
-| Students without a misconception wrongly labelled | **0 %** | 7.5 % |
-| Same, with noisy speech and slips | **0 %** | 20 % |
+| Precision | **1.00** | 0.875 |
+| Recall | 0.91 | 1.00 |
+| Students without a misconception wrongly labelled | **0 %** | 5 % |
+| Same, with noisy speech and slips | **0 %** | 25 % |
 | Diagnoses made without a follow-up | **0** | all |
 | Median Guru turns to confirm | 3 | – |
 

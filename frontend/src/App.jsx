@@ -28,6 +28,8 @@ import VoiceDock from './voice/VoiceDock.jsx'
 import { useVoiceAgent } from './voice/useVoiceAgent.js'
 import { listenOnce, speakOnce } from './voice/once.js'
 import { openLive } from './voice/geminiLive.js'
+import { enterDemo, isDemo } from './demo/state.js'
+import DemoLayer from './demo/DemoLayer.jsx'
 
 // Three kinds of user. For each, the first page is a voice conversation; the dashboards are secondary
 // screens that the voice can open. The voice dock is on every page.
@@ -301,7 +303,24 @@ function DeviceSignIn({ onPick }) {
   )
 }
 
-function Welcome({ onPick }) {
+// Demo Mode entry: an interactive tour of the real screens with a fictional school; no account, server or keys needed
+function DemoEntry({ onStart }) {
+  return (
+    <div className="demo-entry">
+      <b>Explore the interactive demo</b>
+      <p className="small">A guided tour with a fictional school: hear a student, a teacher and a parent use Pramāṇa Bodhi by voice. Nothing
+        is saved or sent, and no sign-in is needed.</p>
+      <div className="row">
+        <button onClick={() => onStart('all')}>Start the full tour</button>
+        <button className="ghost" onClick={() => onStart('student')}>Student</button>
+        <button className="ghost" onClick={() => onStart('teacher')}>Teacher</button>
+        <button className="ghost" onClick={() => onStart('parent')}>Parent</button>
+      </div>
+    </div>
+  )
+}
+
+function Welcome({ onPick, onDemo }) {
   const [role, setRole] = useState(null)
   const [list, setList] = useState([])
   const [creating, setCreating] = useState(false)
@@ -311,6 +330,7 @@ function Welcome({ onPick }) {
       <div className="brand-logo"><img src="/logo.png" alt="Pramāṇa Bodhi: Understanding. Awakening. Growth." /></div>
       {!role ? (
         <>
+          {onDemo && <DemoEntry onStart={onDemo} />}
           <DeviceSignIn onPick={onPick} />
           <VoiceSignIn onPick={onPick} />
           <h2>…or tap who you are</h2>
@@ -352,10 +372,18 @@ export default function App() {
   const [modesIntent, setModesIntent] = useState(null) // a mode command said on another screen, run on the Modes page
   const role = session?.role
   const user = session?.user
+  const [demo, setDemo] = useState(isDemo)             // Demo Mode (demo/): the browser answers every request itself
+  useEffect(() => { document.body.classList.toggle('demo-on', demo) }, [demo])
+  const startDemo = (section) => {
+    try { sessionStorage.setItem('pramana.demo.tour', section) } catch { /* storage */ }
+    enterDemo()
+    setDemo(true)
+  }
 
   const refreshStatus = useCallback(() => api.get('/api/status').then(setStatus).catch(() => setStatus(null)), [])
   useEffect(() => {
     refreshStatus()
+    if (isDemo()) return                                  // the demo signs in its own fictional users
     let saved = null
     try { saved = JSON.parse(localStorage.getItem('pramana.session') || 'null') } catch { /* storage unavailable */ }
     if (saved?.role && saved?.id) {
@@ -372,7 +400,7 @@ export default function App() {
     setSession({ role: r, user: u })
     setPage(NAV[r][0][0])
     setChildId(r === 'parent' ? u.children?.[0]?.id || null : null)
-    try { localStorage.setItem('pramana.session', JSON.stringify({ role: r, id: u.id })) } catch { /* storage unavailable */ }
+    if (!isDemo()) { try { localStorage.setItem('pramana.session', JSON.stringify({ role: r, id: u.id })) } catch { /* storage unavailable */ } }
   }
 
   const onNavigate = useCallback((nav, res) => {
@@ -448,7 +476,8 @@ export default function App() {
     })
   }, [role, user?.id])  // eslint-disable-line react-hooks/exhaustive-deps
 
-  if (!session) return <Welcome onPick={pick} />
+  const demoLayer = demo && <DemoLayer role={role} page={page} pick={pick} setPage={setPage} agent={agent} />
+  if (!session) return <>{demo ? <div className="welcome"><div className="brand-logo"><img src="/logo.png" alt="Pramāṇa Bodhi" /></div><p className="muted">Opening the demo… If the tour is closed, use “Resume tour” above to continue, or “Exit demo” to sign in for real.</p></div> : <Welcome onPick={pick} onDemo={startDemo} />}{demoLayer}</>
 
   const signOut = () => {
     agent.stop()
@@ -568,6 +597,7 @@ export default function App() {
       {viewer && <SourceViewer {...viewer} openSource={openSource} onClose={() => setViewer(null)} />}
       {editing && role === 'student' && <StudentForm existing={user} onDone={(u) => { pick('student', u); setEditing(false) }} onCancel={() => setEditing(false)} />}
       {editing && role !== 'student' && <AdultForm role={role} existing={user} onDone={(u) => { pick(role, u); setEditing(false) }} onCancel={() => setEditing(false)} />}
+      {demoLayer}
     </div>
   )
 }

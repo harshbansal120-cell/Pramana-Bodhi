@@ -1,12 +1,14 @@
 import { useCallback, useRef, useState } from 'react'
+import { isDemo } from './demo/state.js'
 
 // ---- the session: a server-issued token bound to the signed-in user (backend/pramana/auth.py) ----------------------
 let token = null
-try { token = localStorage.getItem('pramana.token') } catch { /* storage unavailable */ }
+try { if (!isDemo()) token = localStorage.getItem('pramana.token') } catch { /* storage unavailable */ }
 
 export function sessionToken() { return token }
 export function setSessionToken(t) {
   token = t || null
+  if (isDemo()) return                    // Demo Mode: the fake demo token never touches the real app's storage
   try { if (token) localStorage.setItem('pramana.token', token); else localStorage.removeItem('pramana.token') } catch { /* storage */ }
 }
 /** Headers for raw fetch() calls (TTS audio, metrics). */

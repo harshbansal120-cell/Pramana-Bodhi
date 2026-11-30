@@ -1,6 +1,5 @@
 <div align="center">
 
-<img src="frontend/public/logo.png" alt="Pramāṇa Bodhi" width="420" />
 
 # Pramāṇa Bodhi
 

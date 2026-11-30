@@ -26,7 +26,7 @@ from .ingest import pipeline
 from .llm import LLMError, LLMUnavailable
 from .service import kb_stats, load_graph, load_model, today, unit_view
 
-app = FastAPI(title="Pramana")
+app = FastAPI(title="Pramāṇa Bodhi")
 
 # Voice and agent timings go to the server log (visible in Render's Logs tab): which provider handled speech,
 # and how long each step took. Example line: "voice stt provider=gnani passes=2 ms=840".
@@ -412,7 +412,7 @@ def schedule(student_id: str, minutes_per_day: int = 45):
     return extras.study_schedule(db, student_id, minutes_per_day)
 
 
-# --------------------------------------------------------------------------- Pramana Guru (voice-first Socratic maths)
+# --------------------------------------------------------------------------- Guru, the voice tutor of Pramāṇa Bodhi (Socratic maths)
 
 from .guru.routes import router as guru_router  # noqa: E402
 from .guru.insight_routes import router as insight_router  # noqa: E402

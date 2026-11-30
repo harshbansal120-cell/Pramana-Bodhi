@@ -123,6 +123,40 @@ def _plain(p: float | None, n: int, hi: bool) -> str:
     return "abhi seekh raha hai, madad chahiye" if hi else "still learning, needs support"
 
 
+def parent_reasons(reasons: list[str], name: str, lang: str = "en") -> list[str]:
+    """The teacher-facing support reasons (school/insight.risk), rewritten in plain words for a parent.
+
+    "a misconception persisted after re-teaching: ... persisted after 1 remediation(s)" is precise for a teacher and
+    meaningless to a parent; the parent gets what it means for their child and what will help."""
+    hi = _hi(lang)
+    out = []
+    for r in reasons or []:
+        low = r.lower()
+        m = re.match(r"(\d+) overdue assignment", low)
+        a = re.search(r"attendance (\d+)%", low)
+        f = re.search(r"accuracy fell from (\d+)% to (\d+)%", low)
+        h = re.search(r"needs hints for most answers in (.+)$", low)
+        if m:
+            n = int(m.group(1))
+            out.append(f"{name} ka {n} homework der se hai" if hi else f"{name} has {n} homework {'task' if n == 1 else 'tasks'} past the due date")
+        elif a:
+            out.append(f"{name} haal ke dinon mein {a.group(1)}% din school aaya" if hi else f"{name} came to school on {a.group(1)}% of recent school days")
+        elif "misconception persisted" in low:
+            out.append(f"{name} practice ke baad bhi ek maths idea mein uljha hai; teacher ki thodi alag se madad kaam aayegi" if hi else
+                       f"{name} is still mixing up one maths idea even after practice; a little one-to-one help from the teacher would help")
+        elif f:
+            out.append(f"is hafte {name} ke jawab pehle se kam sahi rahe ({f.group(2)}%, pehle {f.group(1)}%)" if hi else
+                       f"{name}'s answers were less often right this week ({f.group(2)}%, down from {f.group(1)}%)")
+        elif h:
+            out.append(f"{h.group(1)} mein {name} ko zyaadatar sawaalon par hint chahiye" if hi else f"{name} needs hints for most questions in {h.group(1)}")
+        elif "no learning activity" in low:
+            out.append((f"{name} ne pichhle hafte Guru ke saath practice nahi ki" if hi else f"{name} hasn't practised with Guru in the last week")
+                       if "7 days" in low else (f"{name} ne abhi Guru ke saath practice shuru nahi ki" if hi else f"{name} hasn't started practising with Guru yet"))
+        else:
+            out.append(r)
+    return out
+
+
 def _table(db: DB, name: str) -> bool:
     return bool(db.one("SELECT name FROM sqlite_master WHERE name=?", (name,)))
 
@@ -248,7 +282,7 @@ def overview(db: DB, student_id: str, lang: str = "en", parent_id: str | None = 
                          "topics_practised": len(practised), "understood": len([x for x in stand if x["standing"] == "demonstrated"])},
             "attendance": att, "homework": hw, "upcoming_tests": school["upcoming_exams"], "achievements": ach,
             "teacher_updates": updates[:4], "needs_support": [{"name": x["name"], "evidence": x["evidence"], "latest": x["latest"]} for x in support[:3]],
-            "intervention": {"recommended": school["needs_extra_support"], "reasons": school["support_reasons"]},
+            "intervention": {"recommended": school["needs_extra_support"], "reasons": parent_reasons(school["support_reasons"], name, lang)},
             "say": " ".join(parts)}
 
 
@@ -619,6 +653,7 @@ def briefing(db: DB, student_id: str, lang: str = "en", *, store_it: bool = True
     difficult = base["needs_support"]
     pend = [a["title"] for a in hw["pending"] + hw["overdue"]]
     intervene = r["level"] != "low"
+    plain = parent_reasons(r["reasons"], name, lang)            # parents read what it means, not the teacher's diagnostics
     parts = []
     if hi:
         parts.append(f"{name} ki is hafte ki report.")
@@ -631,7 +666,7 @@ def briefing(db: DB, student_id: str, lang: str = "en", *, store_it: bool = True
             parts.append(f"Abhi mushkil: {', '.join(difficult[:2]).lower()}.")
         parts.append(f"Baaki homework: {', '.join(pend[:2])}." if pend else "Koi homework baaki nahi.")
         parts.append(f"Ghar par: {home['cards'][0]['activities'][0]}")
-        parts.append("Teacher se baat karna achha rahega: " + "; ".join(r["reasons"][:2]) + "." if intervene else "Teacher ki alag madad ki abhi zaroorat nahi dikhti.")
+        parts.append("Teacher se baat karna achha rahega: " + "; ".join(plain[:2]) + "." if intervene else "Teacher ki alag madad ki abhi zaroorat nahi dikhti.")
     else:
         parts.append(f"{name}'s week.")
         parts.append(f"Learned: {', '.join(base['learned']).lower()}." if base["learned"] else f"{name} didn't practise with Guru this week.")
@@ -643,10 +678,10 @@ def briefing(db: DB, student_id: str, lang: str = "en", *, store_it: bool = True
             parts.append(f"Still difficult: {', '.join(difficult[:2]).lower()}.")
         parts.append(f"Homework pending: {', '.join(pend[:2])}." if pend else "No homework pending.")
         parts.append(f"At home: {home['cards'][0]['activities'][0]}")
-        parts.append("It would help to talk to the teacher: " + "; ".join(r["reasons"][:2]) + "." if intervene else "No extra teacher support seems needed right now.")
+        parts.append("It would help to talk to the teacher: " + "; ".join(plain[:2]) + "." if intervene else "No extra teacher support seems needed right now.")
     out = {"child": name, "week": week_key(), "lang": lang, "learned": base["learned"], "improved": improved, "achievements": new_ms,
            "difficult": difficult, "homework_pending": pend, "home_activity": home["cards"][0],
-           "teacher_intervention": {"recommended": intervene, "reasons": r["reasons"][:3]},
+           "teacher_intervention": {"recommended": intervene, "reasons": plain[:3]},
            "evidence_note": journey(db, student_id, lang)["evidence_note"], "say": " ".join(parts)}
     if lang not in ("en", "hinglish", "hi"):
         from ..guru import lingua

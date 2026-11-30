@@ -1,4 +1,4 @@
-"""Pramana Guru: a voice-first Socratic maths teacher built on the Pramana engine.
+"""Guru, the voice-first Socratic maths teacher of Pramāṇa Bodhi, built on the Pramana engine.
 
 Modules
 -------

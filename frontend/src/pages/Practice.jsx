@@ -1,4 +1,5 @@
 import React, { useRef, useEffect, useMemo, useState } from 'react'
+import { EmptyState } from '../components/ui.jsx'
 import { api, masteryColor, pct } from '../api.js'
 
 const MODES = {
@@ -50,7 +51,11 @@ function Builder({ student, intent, onStart }) {
 
   if (!graph) return <p className="muted">Loading…</p>
   if (graph.nodes.length === 0) {
-    return <p className="note warn">There is no concept map yet. Ingest a course in the Library with a generator key configured.</p>
+    return (
+      <EmptyState icon="book" title="Textbook quizzes are not ready yet">
+        They appear once your teacher adds a textbook course. Until then, practise with Guru: open Learn, or just say “mix karke sawaal do”.
+      </EmptyState>
+    )
   }
   return (
     <>
@@ -114,10 +119,10 @@ function Feedback({ fb, openSource }) {
   const good = fb.score >= 1
   return (
     <div className={`feedback ${good ? 'good' : fb.score > 0 ? 'part' : 'bad'}`}>
-      <b>{good ? 'Correct' : fb.score > 0 ? 'Partly correct' : 'Not quite'}</b>
+      <b>{good ? 'Correct!' : fb.score > 0 ? "You're getting closer" : "Not yet, let's look at it together"}</b>
       {!good && <p>Answer: {fb.correct_answer}</p>}
       {fb.note && <p>{fb.note}</p>}
-      {fb.misconception && <p className="misc">Likely misconception: {fb.misconception}</p>}
+      {fb.misconception && <p className="misc">What may have happened: {fb.misconception}</p>}
       <p>{fb.solution}</p>
       {fb.citation?.unit && (
         <button className="cite" onClick={() => openSource(fb.citation.unit, fb.citation.quote)}>
@@ -283,7 +288,7 @@ function Report({ id, openSource, startPractice, onDone }) {
         <h3>Review</h3>
         {r.items.map((it) => (
           <details key={it.question.idx} className={it.score >= 1 ? 'good' : 'bad'}>
-            <summary>{it.score >= 1 ? '✓' : it.score > 0 ? '~' : '✗'} {it.question.stem}</summary>
+            <summary>{it.score >= 1 ? '✓' : it.score > 0 ? '◐' : '↻'} {it.question.stem}</summary>
             <p><small>Your answer:</small> {it.question.type === 'mcq' ? it.question.options[+it.response] ?? '(skipped)' : it.response || '(skipped)'}</p>
             <p><small>Answer:</small> {it.question.answer}</p>
             {it.misconception && <p className="misc">Likely misconception: {it.misconception}</p>}

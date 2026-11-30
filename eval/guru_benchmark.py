@@ -1,4 +1,4 @@
-"""Pramana Guru benchmark: can the tutor tell a misconception from a slip or a misheard number?
+"""Pramāṇa Bodhi (Guru) benchmark: can the tutor tell a misconception from a slip or a misheard number?
 
 Two parts, both offline and deterministic (no API key, no network):
 
@@ -221,7 +221,7 @@ def figure(res: dict, path: Path) -> None:
     ax.set_ylim(0, 1.15)
     ax.set_title("C. Reading spoken answers", loc="left", fontweight="bold")
     ax.spines[["top", "right"]].set_visible(False)
-    fig.suptitle(f"Pramana Guru benchmark · {res['diagnosis']['students']} simulated students, "
+    fig.suptitle(f"Pramana Bodhi · Guru benchmark · {res['diagnosis']['students']} simulated students, "
                  f"{res['reading']['n']} utterances · synthetic data, not learner measurements", fontsize=11, color="#444")
     fig.tight_layout()
     fig.savefig(path, dpi=160)

@@ -1,10 +1,13 @@
 <div align="center">
 
-# Pramāṇa
+<img src="frontend/public/logo.png" alt="Pramāṇa Bodhi" width="460" />
 
-### A study companion that proves every claim
+# Pramāṇa Bodhi
+
+### Understanding. Awakening. Growth.
 
 *Pramāṇa* (Sanskrit, प्रमाण): a means of valid knowledge, that which justifies a belief.
+*Bodhi* (बोधि): awakening, the moment of real understanding.
 
 Pramāṇa unifies **lecture videos, slide decks and textbooks** into one source-cited knowledge base,
 tutors from it with **citations you can click and check**, generates **verified** quizzes and mock
@@ -14,7 +17,7 @@ exams, and keeps a **learner model** of what each student knows.
 
 ---
 
-## Pramāṇa Guru: an AI teacher that understands how you think
+## Guru, the voice teacher of Pramāṇa Bodhi: an AI teacher that understands how you think
 
 **New:** a voice-first Socratic maths teacher (Class 7–9 fractions, percentages and linear equations) and a
 Teacher Intelligence Studio, built on the same engine. Full blueprint: [docs/GURU.md](docs/GURU.md).
@@ -1515,7 +1518,7 @@ Pramana/
 │       ├── verify.py             verification gate, grading, number parsing
 │       ├── sandbox.py            AST-screened execution of checking code
 │       └── report.py             answer handling and reports
-│   └── guru/                     Pramāṇa Guru (see docs/GURU.md)
+│   └── guru/                     Guru, the voice tutor (see docs/GURU.md)
 │       ├── curriculum.py         Class 7-9 maths concept graph
 │       ├── spoken.py             numbers, fractions and steps from EN / HI / Hinglish speech
 │       ├── problems.py           problems with computed keys, discriminating follow-ups, hints

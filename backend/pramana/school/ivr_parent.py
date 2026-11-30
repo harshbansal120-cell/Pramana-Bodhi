@@ -65,7 +65,7 @@ def step(db: DB, call_id: str, digits: str | None = None, speech: str | None = N
     st = db.get_kv(_key(call_id))
     if not st:
         db.set_kv(_key(call_id), {"stage": "lang", "caller": re.sub(r"\D", "", caller or "")[-10:], "started": time.time()})
-        return _step("Namaste! Pramana parent line mein swagat hai. Hindi ke liye 1 dabaiye. For English, press 2.", "hinglish",
+        return _step("Namaste! Pramana Bodhi parent line mein swagat hai. Hindi ke liye 1 dabaiye. For English, press 2.", "hinglish",
                      {"digits": 1, "speech": False})
     lang = st.get("lang", "hinglish")
     hi = lang != "en"

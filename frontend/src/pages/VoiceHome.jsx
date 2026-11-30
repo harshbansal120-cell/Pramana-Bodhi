@@ -111,10 +111,10 @@ function TeacherSide({ refreshKey }) {
     <div className="card">
       <h3>Your class at a glance</h3>
       <div className="grid two">
-        <div className="stat"><b>{ov.students}</b><small>students</small></div>
+        <div className="stat"><b>{ov.students}</b><small>students with lessons so far</small></div>
         <div className="stat"><b>{ov.groups.support.length}</b><small>need support</small></div>
-        <div className="stat"><b>{ov.misconceptions.reduce((a, m) => a + m.confirmed, 0)}</b><small>confirmed misconceptions</small></div>
-        <div className="stat"><b>{ov.alerts.length}</b><small>alerts</small></div>
+        <div className="stat"><b>{ov.misconceptions.reduce((a, m) => a + m.confirmed, 0)}</b><small>mistake patterns confirmed</small></div>
+        <div className="stat"><b>{ov.alerts.length}</b><small>alerts to review</small></div>
       </div>
       {ov.concepts[0]?.struggling > 0 && <p className="small">Most difficulty: <b>{ov.concepts[0].name}</b> ({ov.concepts[0].struggling} students)</p>}
       {ov.demo && <p className="note warn small">Includes simulated demo students.</p>}

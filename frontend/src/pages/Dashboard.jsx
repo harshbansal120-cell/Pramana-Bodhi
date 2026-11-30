@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react'
+import { EmptyState } from '../components/ui.jsx'
 import { api, masteryColor, pct, speak } from '../api.js'
 
 const NODE_W = 168, NODE_H = 44, COL_GAP = 64, ROW_GAP = 14
@@ -128,8 +129,9 @@ export default function Dashboard({ student, openSource, startPractice }) {
   if (loadErr && (!dash || !graph)) return <div className="page"><p className="note bad" role="alert">Could not load this page: {loadErr}</p><button className="ghost" onClick={retry}>Try again</button></div>
   if (!dash || !graph) return <p className="muted page">Loading…</p>
   if (graph.nodes.length === 0) {
-    return <div className="page"><h1>Dashboard</h1><p className="note warn">There is no concept map yet. Ingest a
-      course in the Library with a generator key configured.</p></div>
+    return <div className="page"><h1>Mastery map</h1><EmptyState icon="chart" title="Your mastery map is not ready yet">
+        It appears once your teacher adds a textbook course. Your maths progress with Guru is in My progress.
+      </EmptyState></div>
   }
   const node = graph.nodes.find((n) => n.id === sel)
   return (

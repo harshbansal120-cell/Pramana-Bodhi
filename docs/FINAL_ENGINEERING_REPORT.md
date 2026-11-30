@@ -1,5 +1,7 @@
 # Final engineering report
 
+*Product name: **Pramāṇa Bodhi** (renamed from Pramāṇa Guru after this audit; the code package is still `pramana`).*
+
 Local working tree only. **Nothing was committed, pushed, deployed or synchronised.** Branch `ramam`, from a clean tree at `7d0d21b`.
 
 The detail lives in:

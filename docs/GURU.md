@@ -1,8 +1,8 @@
-# Pramāṇa Guru: technical blueprint
+# Guru (the voice teacher of Pramāṇa Bodhi): technical blueprint
 
 *An AI teacher that understands how you think.*
 
-Pramāṇa Guru turns Pramāṇa's evidence-grounded learning engine into a voice-first Socratic maths teacher
+Guru turns Pramāṇa Bodhi's evidence-grounded learning engine into a voice-first Socratic maths teacher
 for Class 7–9 (fractions, percentages, linear equations), with a Teacher Intelligence Studio on top.
 It does not just answer doubts. It teaches, asks questions, works out why an answer went wrong, remembers
 what it found, and changes the lesson to fit.

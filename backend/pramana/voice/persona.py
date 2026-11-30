@@ -64,13 +64,13 @@ def consent_script(teacher: str, subject: str, lang: str = "hinglish") -> list[s
     with numbers, questions and praise, so the clone learns how the teacher sounds when actually teaching."""
     if lang == "en":
         return [
-            f"I am {teacher}, and I agree to let Pramana make an AI version of my voice, only to teach my own students.",
+            f"I am {teacher}, and I agree to let Pramana Bodhi make an AI version of my voice, only to teach my own students.",
             f"Good morning, children! Today in {subject} we will learn something new together.",
             "Look carefully. If three out of four slices are eaten, how much of the pizza is gone?",
             "Excellent! That is exactly right. Don't worry if you make a mistake, we will try again together.",
         ]
     return [
-        f"Main {teacher}, apni marzi se Pramana ko apni awaaz ka AI version banane ki anumati deti hoon, sirf apne bachchon ko padhane ke liye.",
+        f"Main {teacher}, apni marzi se Pramana Bodhi ko apni awaaz ka AI version banane ki anumati deti hoon, sirf apne bachchon ko padhane ke liye.",
         f"Good morning bachchon! Aaj {subject} mein hum saath mein kuch naya seekhenge.",
         "Dhyaan se dekho. Agar chaar mein se teen tukde kha liye, toh pizza ka kitna hissa khatam hua?",
         "Bahut badhiya! Bilkul sahi jawab. Galti ho jaaye toh ghabrana nahi, hum phir se saath mein karenge.",

@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react'
 import { api, pct, useAction } from '../api.js'
+import { Metric, PageHeader, Tabs, niceDate } from '../components/ui.jsx'
 
 // Classroom management: classes and sections, rosters (bulk onboarding), attendance, learning content, homework and
 // quizzes (draft -> review -> publish -> submissions -> grading), exams, and the intervention list. Everything here can
@@ -115,10 +116,13 @@ function LinkRequests({ user, refreshKey }) {
 export default function Classroom({ user, curriculum, refreshKey, agent, focus }) {
   const [classes, setClasses] = useState([])
   const [cid, setCid] = useState(null)
+  const [tab, setTab] = useState('students')            // the open class section
   // "mujhe content add karna hai": open this class's upload form (voice cannot pick the file: browsers need one tap)
-  useEffect(() => {
-    if (focus?.section !== 'content') return
+  useEffect(() => {                                       // Home quick actions and voice open a section of a class
+    if (!focus?.section) return
     if (focus.class_id) setCid(focus.class_id)
+    if (['students', 'attendance', 'homework', 'content', 'insights'].includes(focus.section)) setTab(focus.section)
+    if (focus.section !== 'content') return
     setTimeout(() => {
       document.getElementById('cl-material')?.scrollIntoView({ behavior: 'smooth', block: 'center' })
       document.querySelector('#cl-material input')?.focus()
@@ -203,38 +207,49 @@ export default function Classroom({ user, curriculum, refreshKey, agent, focus }
   }, [agent, c, cid, att])  // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <div className="page classroom">
-      <h1>Classroom</h1>
-      <p className="lead">Classes, students, attendance, material, homework and quizzes. You can say all of this too: “Create Class 8 Maths section B
-        and add these students”, “sab present, Diya absent”, “give homework on percentages due Friday”, “which students need help?”</p>
+      <PageHeader title="My classes" purpose={'Students, attendance, homework and material for one class at a time. You can also say it: “sab present, Diya absent”, “give homework on percentages due Friday”.'} />
       {msg && <p className="note info">{msg}</p>}
       <LinkRequests user={user} refreshKey={refreshKey} />
 
       <div className="row wrap">
-        <select value={cid || ''} onChange={(e) => setCid(e.target.value)}>
+        <label className="sr-only" htmlFor="cl-pick">Class</label>
+        <select id="cl-pick" aria-label="Class" value={cid || ''} onChange={(e) => setCid(e.target.value)}>
           {classes.length === 0 && <option value="">No classes yet</option>}
           {classes.map((k) => <option key={k.id} value={k.id}>{k.name} ({k.n_students})</option>)}
         </select>
-        <span className="muted">or create:</span>
-        <input style={{ width: 60 }} value={form.grade} onChange={(e) => setForm({ ...form, grade: e.target.value })} placeholder="Class" />
-        <select value={form.subject} onChange={(e) => setForm({ ...form, subject: e.target.value })}>
+        <span className="muted">or create a class:</span>
+        <input aria-label="New class: grade" style={{ width: 70 }} value={form.grade} onChange={(e) => setForm({ ...form, grade: e.target.value })} placeholder="Class" />
+        <select aria-label="New class: subject" value={form.subject} onChange={(e) => setForm({ ...form, subject: e.target.value })}>
           {['maths', 'science', 'english', 'hindi', 'social science', 'computer'].map((s) => <option key={s}>{s}</option>)}
         </select>
-        <input style={{ width: 80 }} value={form.section} onChange={(e) => setForm({ ...form, section: e.target.value })} placeholder="Section" />
+        <input aria-label="New class: section" style={{ width: 90 }} value={form.section} onChange={(e) => setForm({ ...form, section: e.target.value })} placeholder="Section" />
         <button className="ghost" onClick={createClass}>Create class</button>
       </div>
 
       {c && (
         <>
           <div className="grid four">
-            <div className="stat"><b>{c.students.length}</b><small>students</small></div>
-            <div className="stat"><b>{c.analytics.completion == null ? '—' : pct(c.analytics.completion)}</b><small>homework completion</small></div>
-            <div className="stat"><b>{c.analytics.mean_score == null ? '—' : pct(c.analytics.mean_score)}</b><small>average quiz / homework score</small></div>
-            <div className="stat"><b>{interventions.length}</b><small>may need intervention</small></div>
+            <Metric value={c.students.length} label="students" explain={c.students.length ? 'in this class' : 'add students to begin'} />
+            {(() => {
+              const pub = c.assignments.filter((a) => a.status === 'published')
+              const got = pub.reduce((n, a) => n + a.submitted, 0), want = pub.reduce((n, a) => n + a.enrolled, 0)
+              return <Metric value={pub.length ? `${got}/${want}` : '—'} label="homework handed in" explain={pub.length ? 'across published homework' : 'no homework given yet'} />
+            })()}
+            {(() => {                                         // an average only exists once answers have been handed in and marked
+              const marked = c.assignments.filter((a) => a.submitted > 0 && a.mean_score != null)
+              const avg = marked.length ? marked.reduce((n, a) => n + a.mean_score, 0) / marked.length : null
+              return <Metric value={avg == null ? '—' : pct(avg)} label="average homework score" explain={avg == null ? 'appears after the first answers are handed in' : 'of answers marked so far'} />
+            })()}
+            <Metric value={interventions.length} label="may need your help" explain="see Insights" onClick={() => setTab('insights')} />
           </div>
 
+          <Tabs label="Class sections" value={tab} onChange={setTab} tabs={[['students', 'Students', c.students.length], ['attendance', 'Attendance'],
+            ['homework', 'Homework & quizzes', c.assignments.length], ['content', 'Material', c.content.length], ['insights', 'Insights', interventions.length]]} />
+          <div className={`ct-wrap show-${tab}`}>
+
           <div className="grid two">
-            <div className="card">
-              <h3>Students <small className="muted">why each one is struggling, from their recorded work</small></h3>
+            <div className="card ct ct-students">
+              <h3>Students <small className="muted">what each one finds hard, from their recorded work</small></h3>
               {c.roster_insight.length === 0 && <p className="muted">No students yet. Paste a list below.</p>}
               <table className="table"><tbody>{c.roster_insight.map((s) => (
                 <tr key={s.id}><td><b>{s.name}</b><br /><small className="muted">{s.summary}</small></td>
@@ -242,18 +257,19 @@ export default function Classroom({ user, curriculum, refreshKey, agent, focus }
                   <td><small>{s.attendance == null ? '' : `att. ${pct(s.attendance)}`}</small></td></tr>
               ))}</tbody></table>
               <h4>Add students in bulk</h4>
-              <textarea rows={4} value={roster} onChange={(e) => setRoster(e.target.value)} placeholder={'One per line: roll, name, parent name\n1, Aarav Sharma, Suresh Sharma\n2, Diya Patel'} />
-              <div className="row"><input type="file" accept=".csv,.txt" onChange={readFile} /><button onClick={importRoster} disabled={!roster.trim() || busy === 'roster'}>Enrol</button></div>
+              <textarea aria-label="Students to add, one per line" rows={4} value={roster} onChange={(e) => setRoster(e.target.value)} placeholder={'One per line: roll, name, parent name\n1, Aarav Sharma, Suresh Sharma\n2, Diya Patel'} />
+              <div className="row"><input aria-label="Upload a student list (CSV or text)" type="file" accept=".csv,.txt" onChange={readFile} /><button onClick={importRoster} disabled={!roster.trim() || busy === 'roster'}>Enrol</button></div>
               {c.teachers.length > 0 && <p className="small muted">Teachers: {c.teachers.map((t) => `${t.name} (${t.subject})`).join(', ')}</p>}
             </div>
 
-            <div className="card">
+            <div className="card ct ct-attendance">
               <h3>Attendance today</h3>
               {c.attendance_today.rows.map((r) => (
                 <div key={r.id} className="row">
                   <span className="grow small">{r.roll_no ? `${r.roll_no}. ` : ''}{r.name}</span>
                   {['present', 'absent', 'late'].map((st) => (
-                    <button key={st} className={`small ${att[r.id] === st ? '' : 'ghost'}`} onClick={() => setAtt({ ...att, [r.id]: st })}>{st}</button>
+                    <button key={st} className={`small ${att[r.id] === st ? '' : 'ghost'}`} aria-pressed={att[r.id] === st}
+                      aria-label={`${r.name}: ${st}`} onClick={() => setAtt({ ...att, [r.id]: st })}>{att[r.id] === st ? '✓ ' : ''}{st}</button>
                   ))}
                 </div>
               ))}
@@ -267,8 +283,8 @@ export default function Classroom({ user, curriculum, refreshKey, agent, focus }
             </div>
           </div>
 
-          <div className="card">
-            <h3>Students who may need intervention <small className="muted">estimates from learning signals; review before acting</small></h3>
+          <div className="card ct ct-insights">
+            <h3>Students who may need your help <small className="muted">estimates from learning signals; review before acting</small></h3>
             {interventions.length === 0 && <p className="muted">Nobody stands out right now.</p>}
             {interventions.map((iv) => (
               <div key={iv.key} className="t-iv">
@@ -286,26 +302,27 @@ export default function Classroom({ user, curriculum, refreshKey, agent, focus }
           </div>
 
           <div className="grid two">
-            <div className="card">
+            <div className="card ct ct-homework">
               <h3>Homework, quizzes and worksheets</h3>
               <div className="row wrap">
-                <select value={hw.kind} onChange={(e) => setHw({ ...hw, kind: e.target.value })}>{['homework', 'quiz', 'worksheet'].map((k) => <option key={k}>{k}</option>)}</select>
-                <input className="grow" value={hw.title} onChange={(e) => setHw({ ...hw, title: e.target.value })} placeholder="Title" />
+                <select aria-label="Type of work" value={hw.kind} onChange={(e) => setHw({ ...hw, kind: e.target.value })}>{['homework', 'quiz', 'worksheet'].map((k) => <option key={k}>{k}</option>)}</select>
+                <input aria-label="Homework title" className="grow" value={hw.title} onChange={(e) => setHw({ ...hw, title: e.target.value })} placeholder="Title" />
               </div>
               <div className="row wrap">
-                <select value={hw.content} onChange={(e) => setHw({ ...hw, content: e.target.value })}>
+                <select aria-label="Questions from" value={hw.content} onChange={(e) => setHw({ ...hw, content: e.target.value })}>
                   <option value="">From a topic…</option>
                   {c.content.filter((x) => x.source_id).map((x) => <option key={x.id} value={x.id}>From material: {x.title}</option>)}
                 </select>
-                {!hw.content && <select value={hw.concept} onChange={(e) => setHw({ ...hw, concept: e.target.value })}>{concepts.filter((k) => k.id !== 'm-arith').map((k) => <option key={k.id} value={k.id}>{k.name}</option>)}</select>}
-                <input type="number" min={1} max={30} style={{ width: 60 }} value={hw.n} onChange={(e) => setHw({ ...hw, n: e.target.value })} />
-                <input type="date" value={hw.due} onChange={(e) => setHw({ ...hw, due: e.target.value })} />
+                {!hw.content && <select aria-label="Topic" value={hw.concept} onChange={(e) => setHw({ ...hw, concept: e.target.value })}>{concepts.filter((k) => k.id !== 'm-arith').map((k) => <option key={k.id} value={k.id}>{k.name}</option>)}</select>}
+                <input aria-label="Number of questions" type="number" min={1} max={30} style={{ width: 70 }} value={hw.n} onChange={(e) => setHw({ ...hw, n: e.target.value })} />
+                <input aria-label="Due date" type="date" value={hw.due} onChange={(e) => setHw({ ...hw, due: e.target.value })} />
                 <button onClick={makeAssignment} disabled={busy === 'hw'}>{busy === 'hw' ? 'Generating…' : 'Draft for review'}</button>
               </div>
               <table className="table">
                 <thead><tr><th>Title</th><th>Due</th><th>Status</th><th>Submitted</th><th>Avg</th></tr></thead>
                 <tbody>{c.assignments.map((a) => (
-                  <tr key={a.id} onClick={() => setEditing(a.id)} style={{ cursor: 'pointer' }}>
+                  <tr key={a.id} onClick={() => setEditing(a.id)} onKeyDown={(e) => e.key === 'Enter' && setEditing(a.id)} tabIndex={0} role="button"
+                    aria-label={`Open ${a.title}`} style={{ cursor: 'pointer' }}>
                     <td>{a.title}<br /><small className="muted">{a.n_items} questions</small></td><td><small>{fmtDate(a.due)}</small></td>
                     <td><small>{a.status}{a.needs_review ? ` · ${a.needs_review} to review` : ''}</small></td>
                     <td>{a.status === 'published' ? `${a.submitted}/${a.enrolled}` : '—'}</td><td>{a.mean_score == null ? '—' : pct(a.mean_score)}</td>
@@ -313,29 +330,32 @@ export default function Classroom({ user, curriculum, refreshKey, agent, focus }
                 ))}</tbody>
               </table>
               <h4>Upcoming exams</h4>
-              {c.exams.map((e) => <p key={e.id} className="small"><b>{e.day}</b> {e.title}</p>)}
-              <div className="row"><input className="grow" value={exam.title} onChange={(e) => setExam({ ...exam, title: e.target.value })} placeholder="Unit test: fractions" />
-                <input type="date" value={exam.day} onChange={(e) => setExam({ ...exam, day: e.target.value })} /><button className="ghost" onClick={addExam}>Add</button></div>
+              {c.exams.length === 0 && <p className="muted small">No test scheduled. Add one so students and parents can see it.</p>}
+              {c.exams.map((e) => <p key={e.id} className="small"><b>{niceDate(e.day)}</b> {e.title}</p>)}
+              <div className="row"><input aria-label="Test name" className="grow" value={exam.title} onChange={(e) => setExam({ ...exam, title: e.target.value })} placeholder="Unit test: fractions" />
+                <input aria-label="Test date" type="date" value={exam.day} onChange={(e) => setExam({ ...exam, day: e.target.value })} /><button className="ghost" onClick={addExam}>Add</button></div>
             </div>
 
-            <div className={`card ${focus?.section === 'content' ? 'flash-focus' : ''}`} id="cl-material">
+            <div className={`card ct ct-content ${focus?.section === 'content' ? 'flash-focus' : ''}`} id="cl-material">
               <h3>Learning material <small className="muted">PDFs and videos are processed so the tutor teaches from them</small></h3>
               <form onSubmit={upload} className="grid">
                 <div className="row wrap">
-                  <select value={up.kind} onChange={(e) => setUp({ ...up, kind: e.target.value })}>{KINDS.map((k) => <option key={k}>{k.replace('_', ' ')}</option>)}</select>
-                  <input className="grow" value={up.title} onChange={(e) => setUp({ ...up, title: e.target.value })} placeholder="Title, e.g. Ch 4 Quadratic equations" />
-                  <input style={{ width: 120 }} value={up.chapter} onChange={(e) => setUp({ ...up, chapter: e.target.value })} placeholder="Chapter" />
+                  <select aria-label="Type of material" value={up.kind} onChange={(e) => setUp({ ...up, kind: e.target.value })}>{KINDS.map((k) => <option key={k}>{k.replace('_', ' ')}</option>)}</select>
+                  <input aria-label="Material title" className="grow" value={up.title} onChange={(e) => setUp({ ...up, title: e.target.value })} placeholder="Title, e.g. Ch 4 Quadratic equations" />
+                  <input aria-label="Chapter" style={{ width: 120 }} value={up.chapter} onChange={(e) => setUp({ ...up, chapter: e.target.value })} placeholder="Chapter" />
                 </div>
-                <input name="file" type="file" />
-                {up.kind === 'video' && <input value={up.url} onChange={(e) => setUp({ ...up, url: e.target.value })} placeholder="…or a YouTube link" />}
+                <input aria-label="File to upload" name="file" type="file" />
+                {up.kind === 'video' && <input aria-label="YouTube link" value={up.url} onChange={(e) => setUp({ ...up, url: e.target.value })} placeholder="…or a YouTube link" />}
                 <div className="row wrap">{concepts.filter((k) => k.id !== 'm-arith').map((k) => (
                   <label key={k.id} className="check-row"><input type="checkbox" checked={up.concepts.includes(k.id)}
                     onChange={(e) => setUp({ ...up, concepts: e.target.checked ? [...up.concepts, k.id] : up.concepts.filter((x) => x !== k.id) })} /><small>{k.name}</small></label>
                 ))}</div>
                 <button disabled={busy === 'upload'}>{busy === 'upload' ? 'Uploading…' : 'Upload to class'}</button>
               </form>
+              {c.content.length === 0 && <p className="muted small">No material yet. Upload a chapter PDF or notes: Guru then teaches and asks questions from it.</p>}
               {c.content.map((x) => <p key={x.id} className="small"><span className="tag">{x.kind}</span> <b>{x.title}</b> <small className="muted">{x.status}{x.units ? ` · ${x.units} passages` : ''}</small></p>)}
             </div>
+          </div>
           </div>
         </>
       )}

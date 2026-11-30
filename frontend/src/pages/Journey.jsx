@@ -21,7 +21,7 @@ function Mixed({ sid, speak, initial }) {
       {m.items.map((it) => (
         <div key={it.index} className="row wrap hw-row">
           <span className="grow">{it.question} <button className="ghost small" onClick={() => speak(it.question)}>🔊</button></span>
-          {it.result ? <small className={it.result === 'correct' ? 'good' : 'bad-text'}>{it.result === 'correct' ? '✓' : `✗ ${it.answer}`} · {it.concept}</small> : (
+          {it.result ? <small className={it.result === 'correct' ? 'good' : 'try-text'}>{it.result === 'correct' ? '✓' : `Not yet (answer ${it.answer})`} · {it.concept}</small> : (
             <><input style={{ width: 90 }} value={ans[it.index] || ''} onChange={(e) => setAns({ ...ans, [it.index]: e.target.value })} />
               <button className="small" onClick={() => send(it.index)}>Check</button></>
           )}
@@ -133,7 +133,7 @@ export default function Journey({ student, agent, refreshKey, focus }) {
           </>)}
           {check && check.items.map((it) => (
             <div key={it.index} className="row wrap small"><span className="grow">{it.question}</span>
-              {check.results[it.index] ? <span>{check.results[it.index].result === 'correct' ? '✓' : `✗ ${check.results[it.index].answer}`} {check.results[it.index].message}</span> : (
+              {check.results[it.index] ? <span>{check.results[it.index].result === 'correct' ? '✓' : `Not yet (answer ${check.results[it.index].answer})`} {check.results[it.index].message}</span> : (
                 <><input style={{ width: 80 }} onChange={(e) => setCheck({ ...check, answers: { ...check.answers, [it.index]: e.target.value } })} /><button className="small" onClick={() => answerCheck(it.index)}>Check</button></>)}
             </div>
           ))}

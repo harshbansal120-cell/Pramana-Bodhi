@@ -98,7 +98,8 @@ export default function Guru({ student, openSource, agent, openLab }) {
       }
     }).catch(() => {})
   }, [student.id])  // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { endRef.current?.scrollIntoView({ behavior: 'smooth' }) }, [agent.turns, agent.state])
+  // keep the latest message at the bottom of the screen (on phones the progress panel comes after the conversation)
+  useEffect(() => { endRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' }) }, [agent.turns, agent.state])
 
   const lastRes = [...agent.turns].reverse().find((t) => t.res?.mastery)?.res
   const lastTeachIdx = agent.turns.map((t) => !!t.res?.teach).lastIndexOf(true)
@@ -160,12 +161,14 @@ export default function Guru({ student, openSource, agent, openLab }) {
       </div>
 
       <aside className="guru-side">
+        {lastRes && (
+          <div className="card">
+            <h3>How Guru read your answer</h3>
+            <Thinking last={lastRes} />
+          </div>
+        )}
         <div className="card">
-          <h3>Guru's thinking</h3>
-          <Thinking last={lastRes} />
-        </div>
-        <div className="card">
-          <h3>Your mastery <small className="muted">Bayesian knowledge tracing</small></h3>
+          <h3>What you know <small className="muted">from your answers so far</small></h3>
           {mastery.map((m) => (
             <div key={m.concept_id} className="g-mastery">
               <div className="row"><small className="grow">{m.name}</small><small>{m.attempts ? pct(m.mastery) : '–'}</small></div>

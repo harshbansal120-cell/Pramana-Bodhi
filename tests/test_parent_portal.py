@@ -222,3 +222,27 @@ def test_student_can_ask_for_friend_or_formal_style(db, no_llm):
     assert r["data"]["talking_style"]["register"] == "formal"
     r = brain.handle(db, "student", "s1", "jaise pehle baat karo")
     assert r["data"]["talking_style"]["override"] is None
+
+
+# ---- UX refinement: parents read plain words, never the teacher's diagnostics -----------------------------------------
+
+@pytest.mark.parametrize("lang", ["en", "hinglish"])
+def test_parent_reasons_are_plain_language(lang):
+    raw = ["a misconception persisted after re-teaching: Adds numerators and adds denominators: persisted after 1 remediation(s).",
+           "2 overdue assignments (HW1, HW2)", "attendance 60% over the last 10 marked days", "accuracy fell from 80% to 40% this week",
+           "needs hints for most answers in percentages", "no learning activity in the last 7 days"]
+    out = F.parent_reasons(raw, "Asha", lang)
+    assert len(out) == len(raw)
+    joined = " ".join(out).lower()
+    for jargon in ("remediation", "misconception", "persisted", "marked days", "accuracy", "re-teaching"):
+        assert jargon not in joined, jargon
+    assert all("asha" in o.lower() for o in out)
+
+
+def test_briefing_and_overview_carry_no_teacher_jargon(learned, no_llm):
+    learned.x("INSERT INTO users(id, name, role, language, created_at) VALUES('pp','Meena','parent','en',0)")
+    for lang in ("en", "hinglish"):
+        b = F.briefing(learned, "s1", lang)
+        o = F.overview(learned, "s1", lang)
+        text = (b["say"] + " ".join(b["teacher_intervention"]["reasons"]) + " ".join(o["intervention"]["reasons"])).lower()
+        assert "remediation" not in text and "persisted after" not in text

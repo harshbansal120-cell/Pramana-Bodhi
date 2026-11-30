@@ -293,7 +293,7 @@ function OfflineCard({ role, student, agent, intent }) {
               <button onClick={() => submit()}>{mode === 'quiz' ? 'Submit' : 'Check'}</button>
               {mode !== 'quiz' && <><button className="ghost" onClick={() => speak(item.hint)}>Hint</button><button className="ghost" onClick={next}>Next</button></>}</div>
           </>}
-          {res && !res.unreadable && !res.quizDone && <p className={`note ${res.correct ? 'info' : 'bad'} small`}>{res.correct ? '✓ Correct' : `✗ ${res.misconception ? res.misconception + '. ' : ''}${res.remedy || res.solution}`}</p>}
+          {res && !res.unreadable && !res.quizDone && <p className={`note ${res.correct ? 'info' : 'try'} small`}>{res.correct ? '✓ Correct' : `Let's try another way. ${res.misconception ? res.misconception + '. ' : ''}${res.remedy || res.solution}`}</p>}
           {res?.quizDone && <p className="note info">Quiz finished: {res.score} out of {items.length}.</p>}
           {res?.unreadable && <p className="note warn small">I couldn't read a number.</p>}
           {mode !== 'quiz' && <small className="muted">Offline doubts: ask “why?”, “what is this?”, “cricket example”, “common mistake”.</small>}

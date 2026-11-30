@@ -1,4 +1,5 @@
 import React, { useState } from 'react'
+import { Icon } from '../components/ui.jsx'
 
 // The voice bar shown on every page. Voice is the primary interface: from any screen a user can ask a
 // question, change topic, open another screen, send a message or record their voice just by talking.
@@ -12,7 +13,7 @@ const STATE_LABEL = {
 const SPEECH_LANGS = [['hinglish', 'Hinglish'], ['hi', 'हिन्दी'], ['en', 'English'], ['mr', 'मराठी'], ['bn', 'বাংলা'], ['ta', 'தமிழ்'],
   ['te', 'తెలుగు'], ['kn', 'ಕನ್ನಡ'], ['ml', 'മലയാളം'], ['gu', 'ગુજરાતી'], ['pa', 'ਪੰਜਾਬੀ'], ['or', 'ଓଡ଼ିଆ']]
 
-export default function VoiceDock({ agent, placeholder, compact }) {
+export default function VoiceDock({ agent, placeholder, compact, role }) {
   const [text, setText] = useState('')
   const submit = () => { if (text.trim()) { agent.send(text); setText('') } }
   const lvl = Math.min(1, agent.level * 18)
@@ -22,7 +23,7 @@ export default function VoiceDock({ agent, placeholder, compact }) {
       <button className={`dock-orb s-${agent.state} ${agent.live ? 'live' : ''}`} onClick={agent.toggle}
         title={agent.live ? 'Stop listening' : 'Start a hands-free conversation'} aria-label={agent.live ? 'Stop listening' : 'Start talking'}
         style={{ '--lvl': lvl }}>
-        <span className="dock-orb-core">{agent.live ? '■' : '🎙'}</span>
+        <span className="dock-orb-core">{agent.live ? <span aria-hidden="true">■</span> : <Icon name="mic" size={26} />}</span>
       </button>
       <div className="dock-mid">
         {cap ? (
@@ -35,6 +36,9 @@ export default function VoiceDock({ agent, placeholder, compact }) {
         ) : (
           <div className="dock-state">
             <b>{agent.live ? STATE_LABEL[agent.state] : STATE_LABEL.idle}</b>
+            {role !== 'teacher' ? (                 // students and parents: no provider or model jargon
+              <small className="muted">{agent.voice ? `${agent.voice.label} · ` : ''}Speak or type in any language{agent.speed !== 1 ? ` · ${agent.speed < 1 ? 'slower' : 'faster'} voice` : ''}</small>
+            ) : (
             <small className="muted">
               {agent.voice ? `${agent.voice.label} · ` : ''}
               {agent.provider === 'live' ? 'Gemini Live' : agent.gnani ? 'Gnani Prisma v3 · Timbre v3' : agent.status?.voice === 'live' ? 'Gemini Live (tap to start)' : 'Browser speech'}
@@ -44,6 +48,7 @@ export default function VoiceDock({ agent, placeholder, compact }) {
               {agent.speed !== 1 ? ` · ${agent.speed < 1 ? 'slower' : 'faster'} voice` : ''}
               {agent.brainHealth && !agent.brainHealth.ai && <span className="dock-warn" title={agent.brainHealth.reason}> ⚠ {agent.brainHealth.reason}</span>}
             </small>
+            )}
           </div>
         )}
         {agent.caption && agent.state !== 'idle' && !cap && <div className="dock-caption">{agent.caption}</div>}

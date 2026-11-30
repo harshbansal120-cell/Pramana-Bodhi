@@ -18,6 +18,9 @@ import { offlineRoster } from './offline/store.js'
 import Teacher from './pages/Teacher.jsx'
 import Parent from './pages/Parent.jsx'
 import { PARENT_PAGES, ParentArea } from './pages/ParentPortal.jsx'
+import StudentHome from './pages/StudentHome.jsx'
+import TeacherHome from './pages/TeacherHome.jsx'
+import { Icon } from './components/ui.jsx'
 import VoiceHome from './pages/VoiceHome.jsx'
 import VoiceStudio from './pages/VoiceStudio.jsx'
 import Speaking from './pages/Speaking.jsx'
@@ -28,19 +31,25 @@ import { openLive } from './voice/geminiLive.js'
 
 // Three kinds of user. For each, the first page is a voice conversation; the dashboards are secondary
 // screens that the voice can open. The voice dock is on every page.
-const NAV = {
-  student: [['guru', 'Guru', 'Talk to your teacher'], ['today', 'Today', 'Homework, material, plan'], ['journey', 'My journey', 'Progress, gaps, revision'], ['lab', 'Mind Lab', 'How you think and remember'], ['dashboard', 'My progress', 'Mastery and study plan'],
-    ['speaking', 'Speaking', 'Pronunciation and expression'], ['modes', 'Modes', 'Shared tablet, offline, phone'], ['practice', 'Practice', 'Quizzes and mock exams'],
-    ['tutor', 'Doubts', 'Source-grounded chat']],
-  teacher: [['home', 'Assistant', 'Ask about your class'], ['classroom', 'Classroom', 'Classes, homework, attendance'], ['copilot', 'Copilot', 'Plans, reports, recommendations'], ['voices', 'My voice', 'Your voice and phrases for Guru'],
-    ['teacher', 'Teacher Studio', 'Misconceptions, gaps, practice'], ['classmode', 'Classroom mode', 'One screen for the whole class'],
-    ['modes', 'Low-resource modes', 'Shared, offline, phone'],
-    ['library', 'Library', 'Sources and ingestion'], ['evaluation', 'Evaluation', 'Measured results']],
-  parent: [['overview', 'Overview', 'How is my child doing?'], ['home', 'Ask Pramāṇa', 'Ask about your child by voice'],
-    ['pjourney', 'Learning journey', 'What they learn, where they struggle'], ['attendance', 'Attendance & homework', 'School days, homework, tests'],
-    ['homelearn', 'Home learning', 'Activities with things at home'], ['messages', 'Teacher communication', 'Messages, meetings, announcements'],
-    ['achievements', 'Achievements', 'Milestones and improvement'], ['report', 'Child report', 'Progress in plain words'],
-    ['settings', 'Profile & settings', 'Language, phone line, children']],
+// [page id, label, one-line purpose, icon, group]. "main" items are the role's everyday work (bottom tabs on phones);
+// "more" items stay one tap away. Every page id is kept, so voice navigation (VIEW_PAGE) and screen actions still work.
+export const NAV = {
+  student: [['shome', 'Home', 'What to do today', 'home', 'main'], ['guru', 'Learn', 'Lesson with Guru', 'learn', 'main'],
+    ['today', 'Homework', 'Homework, material, plan', 'book', 'main'], ['journey', 'My progress', 'What I know, what to revise', 'chart', 'main'],
+    ['practice', 'Practice', 'Quizzes and mock exams', 'plan', 'more'], ['dashboard', 'Mastery map', 'All topics at a glance', 'chart', 'more'],
+    ['lab', 'Mind Lab', 'How you think and remember', 'insight', 'more'], ['speaking', 'Speaking', 'Pronunciation and expression', 'mic', 'more'],
+    ['tutor', 'Doubts', 'Ask about the textbook', 'chat', 'more'], ['modes', 'Modes', 'Shared tablet, offline, phone', 'settings', 'more']],
+  teacher: [['thome', 'Home', 'Today in your classes', 'home', 'main'], ['classroom', 'My classes', 'Students, attendance, homework', 'users', 'main'],
+    ['teacher', 'Insights', 'Who is struggling and why', 'insight', 'main'], ['copilot', 'Plans & reports', 'Lesson plans, reports, drafts', 'plan', 'main'],
+    ['home', 'Assistant', 'Ask about your class', 'chat', 'main'],
+    ['voices', 'My voice', 'Your voice and phrases for Guru', 'mic', 'more'], ['classmode', 'Classroom mode', 'One screen for the whole class', 'school', 'more'],
+    ['modes', 'Low-resource modes', 'Shared, offline, phone', 'settings', 'more'], ['library', 'Library', 'Sources and ingestion', 'book', 'more'],
+    ['evaluation', 'Evaluation', 'Measured results', 'chart', 'more']],
+  parent: [['overview', 'Overview', 'How is my child doing?', 'home', 'main'], ['pjourney', 'Learning', 'What they learn, where they struggle', 'learn', 'main'],
+    ['homelearn', 'Home learning', 'Activities with things at home', 'heart', 'main'], ['attendance', 'School', 'Attendance, homework, tests', 'school', 'main'],
+    ['messages', 'Messages', 'Talk to the teacher', 'message', 'main'],
+    ['home', 'Ask Pramāṇa', 'Ask about your child by voice', 'chat', 'more'], ['achievements', 'Achievements', 'Milestones and improvement', 'heart', 'more'],
+    ['report', 'Child report', 'The detailed report', 'book', 'more'], ['settings', 'Profile & settings', 'Language, phone line, children', 'settings', 'more']],
 }
 const ROLE_INFO = {
   student: ['Student', 'Learn maths by talking to Guru', '🎒'],
@@ -48,16 +57,16 @@ const ROLE_INFO = {
   parent: ['Parent', "Follow your child's learning", '🏠'],
 }
 // agent `navigate.view` -> page
-const VIEW_PAGE = {
-  student: { lesson: 'guru', lab: 'lab', today: 'today', modes: 'modes', journey: 'journey', mastery: 'dashboard', practice: 'practice', tutor: 'tutor', speaking: 'speaking' },
+export const VIEW_PAGE = {
+  student: { home: 'shome', lesson: 'guru', lab: 'lab', today: 'today', modes: 'modes', journey: 'journey', mastery: 'dashboard', practice: 'practice', tutor: 'tutor', speaking: 'speaking' },
   teacher: { home: 'home', classroom: 'classroom', classmode: 'classmode', modes: 'modes', copilot: 'copilot', voices: 'voices', studio: 'teacher', heatmap: 'teacher', misconceptions: 'teacher', practice: 'teacher', student: 'teacher',
     library: 'library', evaluation: 'evaluation' },
   parent: { home: 'home', report: 'report', overview: 'overview', briefing: 'overview', journey: 'pjourney', attendance: 'attendance',
     home_learning: 'homelearn', messages: 'messages', achievements: 'achievements', settings: 'settings', link: 'overview' },
 }
-const PAGE_VIEW = { guru: 'lesson', lab: 'lab', today: 'today', classroom: 'classroom', classmode: 'classmode', modes: 'modes', journey: 'journey', copilot: 'copilot', dashboard: 'mastery', practice: 'practice', tutor: 'tutor', home: 'home', teacher: 'studio',
+export const PAGE_VIEW = { guru: 'lesson', lab: 'lab', today: 'today', classroom: 'classroom', classmode: 'classmode', modes: 'modes', journey: 'journey', copilot: 'copilot', dashboard: 'mastery', practice: 'practice', tutor: 'tutor', home: 'home', teacher: 'studio',
   library: 'library', evaluation: 'evaluation', report: 'report', speaking: 'speaking', voices: 'voices',
-  overview: 'overview', pjourney: 'journey', attendance: 'attendance', homelearn: 'home_learning', messages: 'messages', achievements: 'achievements', settings: 'settings' }
+  shome: 'home', thome: 'home', overview: 'overview', pjourney: 'journey', attendance: 'attendance', homelearn: 'home_learning', messages: 'messages', achievements: 'achievements', settings: 'settings' }
 
 // Every language Gnani (Prisma STT, Timbre TTS) speaks; Guru replies in it and listens for it
 export const LANG_OPTIONS = [['hinglish', 'Hinglish (Hindi + English)'], ['hi', 'हिन्दी Hindi'], ['en', 'English'], ['mr', 'मराठी Marathi'],
@@ -334,6 +343,7 @@ export default function App() {
   const [status, setStatus] = useState(null)
   const [viewer, setViewer] = useState(null)
   const [editing, setEditing] = useState(false)
+  const [moreOpen, setMoreOpen] = useState(null)        // phones: the "More" sheet or the profile sheet
   const [practiceIntent, setPracticeIntent] = useState(null)
   const [focus, setFocus] = useState(null)            // voice-driven focus for secondary screens
   const [childId, setChildId] = useState(null)
@@ -454,16 +464,30 @@ export default function App() {
 
   return (
     <div className={`shell ${viewer ? 'with-viewer' : ''}`}>
-      <nav className="sidebar">
+      <header className="topbar">
+        <img src="/logo-mark.png" alt="" />
+        <b>Pramāṇa Bodhi</b>
+        <span className="who" title={user.name}>{user.name}</span>
+        <button className="small" onClick={() => setMoreOpen('profile')} aria-label="Profile and switch user">☰</button>
+      </header>
+      <nav className="sidebar" aria-label="Main">
         <div className="brand">
           <img className="brand-mark brand-emblem" src="/logo-mark.png" alt="" />
           <div><b>Pramāṇa Bodhi</b><small>Understanding. Awakening. Growth.</small></div>
         </div>
-        {NAV[role].map(([id, label, hint]) => (
-          <button key={id} className={`nav ${page === id ? 'active' : ''}`} onClick={() => setPage(id)}>
-            <span>{label}</span><small>{hint}</small>
+        {NAV[role].filter((n) => n[4] === 'main').map(([id, label, hint, icon]) => (
+          <button key={id} className={`nav ${page === id ? 'active' : ''}`} aria-current={page === id ? 'page' : undefined} onClick={() => setPage(id)}>
+            <span><span className="nav-ic"><Icon name={icon} size={18} /></span>{label}</span><small>{hint}</small>
           </button>
         ))}
+        <details className="nav-more" open={NAV[role].some((n) => n[4] === 'more' && n[0] === page) || undefined}>
+          <summary>More</summary>
+          {NAV[role].filter((n) => n[4] === 'more').map(([id, label, hint, icon]) => (
+            <button key={id} className={`nav ${page === id ? 'active' : ''}`} aria-current={page === id ? 'page' : undefined} onClick={() => setPage(id)}>
+              <span><span className="nav-ic"><Icon name={icon} size={18} /></span>{label}</span><small>{hint}</small>
+            </button>
+          ))}
+        </details>
         <div className="spacer" />
         <div className="student-box">
           <small>{ROLE_INFO[role][0]}</small>
@@ -475,9 +499,11 @@ export default function App() {
         </div>
       </nav>
 
-      <main className="main">
+      <main className={`main on-${page}`}>
         {!online && <div className="offline-banner">Offline: downloaded lessons and practice still work (Modes → Offline). Answers sync when the internet returns.</div>}
         <div className="main-scroll">
+          {page === 'shome' && student && <StudentHome student={student} agent={agent} setPage={setPage} refreshKey={refreshKey} />}
+          {page === 'thome' && role === 'teacher' && <TeacherHome user={user} agent={agent} setPage={setPage} setFocus={setFocus} refreshKey={refreshKey} />}
           {page === 'guru' && <Guru {...ctx} agent={agent} />}
           {page === 'lab' && <Lab {...ctx} labFocus={labFocus} clearLabFocus={() => setLabFocus(null)} />}
           {page === 'today' && <Today {...ctx} agent={agent} refreshKey={refreshKey} focus={focus} />}
@@ -501,11 +527,44 @@ export default function App() {
           {role === 'parent' && PARENT_PAGES.includes(page) && <ParentArea page={page} user={user} childId={childId} setChildId={setChildId} agent={agent}
             setPage={setPage} refreshKey={refreshKey} onEditProfile={() => setEditing(true)} />}
         </div>
-        <VoiceDock agent={agent} compact={['lab', 'classroom', 'modes', 'journey', 'copilot'].includes(page) || !['guru', 'today', 'home', 'speaking', 'voices'].includes(page)}
+        <VoiceDock agent={agent} role={role} compact={['lab', 'classroom', 'modes', 'journey', 'copilot'].includes(page) || !['guru', 'today', 'home', 'speaking', 'voices'].includes(page)}
           placeholder={role === 'student' ? "…or type, e.g. 'I think 3/9 because 1 plus 2 is 3'" : role === 'teacher'
             ? '…or type, e.g. "kaun se bachche percentage mein kamzor hain?"' : '…or type, e.g. "How is my child doing?"'} />
       </main>
 
+      <nav className="bottomnav" aria-label="Main">
+        {NAV[role].filter((n) => n[4] === 'main').slice(0, 4).map(([id, label, , icon]) => (
+          <button key={id} className={page === id ? 'active' : ''} aria-current={page === id ? 'page' : undefined} onClick={() => setPage(id)}>
+            <Icon name={icon} size={22} />{label}
+          </button>
+        ))}
+        <button className={NAV[role].slice(4).some((n) => n[0] === page) && NAV[role].findIndex((n) => n[0] === page) >= 4 ? 'active' : ''}
+          onClick={() => setMoreOpen('more')}><Icon name="more" size={22} />More</button>
+      </nav>
+      {moreOpen && (
+        <div className="more-sheet" onClick={() => setMoreOpen(null)} onKeyDown={(e) => e.key === 'Escape' && setMoreOpen(null)}>
+          <div className="sheet" role="dialog" aria-modal="true" aria-label={moreOpen === 'profile' ? 'Profile' : 'More pages'} onClick={(e) => e.stopPropagation()}>
+            {moreOpen === 'more' && NAV[role].filter((n, i) => i >= 4 && !(n[4] === 'main' && i < 4)).map(([id, label, hint, icon]) => (
+              <button key={id} className="item" onClick={() => { setPage(id); setMoreOpen(null) }} autoFocus={false}>
+                <Icon name={icon} /><span>{label}<small>{hint}</small></span>
+              </button>
+            ))}
+            {moreOpen === 'profile' && (<>
+              <p className="small muted">{ROLE_INFO[role][0]}</p><h3>{user.name}</h3>
+              <div className="sheet-opts">
+                <label><input type="checkbox" checked={agent.voiceOut} onChange={(e) => agent.setVoiceOut(e.target.checked)} /> Speak replies aloud</label>
+                <label>Language I speak
+                  <select value={agent.speechLang} onChange={(e) => agent.setSpeechLang(e.target.value)}>
+                    {LANG_OPTIONS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+                  </select></label>
+              </div>
+              <button className="item" onClick={() => { setEditing(true); setMoreOpen(null) }}><Icon name="settings" /><span>Edit profile and language</span></button>
+              <button className="item" onClick={() => { setMoreOpen(null); signOut() }}><Icon name="users" /><span>Switch user<small>The next person signs in; this session ends.</small></span></button>
+            </>)}
+            <button className="ghost" style={{ marginTop: 12, width: '100%' }} onClick={() => setMoreOpen(null)}>Close</button>
+          </div>
+        </div>
+      )}
       {viewer && <SourceViewer {...viewer} openSource={openSource} onClose={() => setViewer(null)} />}
       {editing && role === 'student' && <StudentForm existing={user} onDone={(u) => { pick('student', u); setEditing(false) }} onCancel={() => setEditing(false)} />}
       {editing && role !== 'student' && <AdultForm role={role} existing={user} onDone={(u) => { pick(role, u); setEditing(false) }} onCancel={() => setEditing(false)} />}

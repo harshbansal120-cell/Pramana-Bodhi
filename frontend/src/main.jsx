@@ -4,8 +4,11 @@ import App from './App.jsx'
 import './styles.css'
 import './lab.css'
 import './school.css'
+import { escapeClosesDialogs, watchFieldLabels } from './a11y.js'
 
 createRoot(document.getElementById('root')).render(<App />)
+watchFieldLabels()
+escapeClosesDialogs()
 
 // Offline Mode: keep the app shell available without internet
 if ('serviceWorker' in navigator && location.protocol !== 'file:') {

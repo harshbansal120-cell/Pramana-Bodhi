@@ -364,7 +364,7 @@ export function TransferPanel({ student, concepts, onDone }) {
           <span className="lab-tag">{it.context_label}</span>
           <p>{it.question}</p>
           {it.result ? (
-            <p className={it.result === 'correct' ? 'good' : 'bad'}>{it.result === 'correct' ? '✓ Right' : `✗ Answer ${it.answer}`} <small className="lab-muted">{it.result !== 'correct' && it.solution}</small></p>
+            <p className={it.result === 'correct' ? 'good' : 'bad'}>{it.result === 'correct' ? '✓ Right' : `Not yet · answer ${it.answer}`} <small className="lab-muted">{it.result !== 'correct' && it.solution}</small></p>
           ) : (
             <div className="row wrap">
               <input className="lab-input" value={answers[it.index] || ''} onChange={(e) => setAnswers({ ...answers, [it.index]: e.target.value })} placeholder="Your answer" />

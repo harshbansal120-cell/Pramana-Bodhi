@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
+import { niceDate } from '../components/ui.jsx'
 import { api, pct } from '../api.js'
 
 // The student's day: what to study (from pending homework, fading concepts, exams and the next concept), homework and
@@ -81,7 +82,7 @@ function Homework({ student, id, onBack, speakText, register }) {
               )}
               {r && (
                 <div className={`note ${r.correct ? 'info' : r.score == null ? 'warn' : 'bad'} small`}>
-                  {r.correct ? '✓ Correct' : r.score == null ? 'Waiting for your teacher' : `✗ Correct answer: ${r.answer}`}
+                  {r.correct ? '✓ Correct' : r.score == null ? 'Waiting for your teacher' : `Not yet. The answer is ${r.answer}. Let's look at how.`}
                   {!r.correct && r.score != null && <> <button className="ghost small" onClick={() => why(i)}>Why?</button></>}
                   {it.options?.length > 0 && !r.correct && r.score != null && it.options.map((_, k) => <button key={k} className="ghost small" onClick={() => why(i, k)}>Why not {'ABCD'[k]}?</button>)}
                   <button className="ghost small" onClick={() => harder(i)}>Harder one</button>
@@ -195,7 +196,7 @@ export default function Today({ student, agent, setPage, refreshKey, focus }) {
           ))}
           <h4>Exams</h4>
           {d.exams.length === 0 && <p className="muted small">No exams scheduled.</p>}
-          {d.exams.map((e) => <p key={e.id} className="small"><b>{e.day}</b> {e.title}</p>)}
+          {d.exams.map((e) => <p key={e.id} className="small"><b>{niceDate(e.day)}</b> {e.title}</p>)}
           {d.notes.length > 0 && <><h4>From your teacher</h4>{d.notes.slice(0, 3).map((n) => <p key={n.id} className="small">“{n.text}”</p>)}</>}
         </div>
       </div>

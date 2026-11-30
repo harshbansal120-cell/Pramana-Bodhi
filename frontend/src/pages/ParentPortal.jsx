@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react'
 import { api, masteryColor, pct, useAction } from '../api.js'
+import { Metric, niceDate } from '../components/ui.jsx'
 
 // The Parent Learning & Engagement Portal: Understand (overview, journey, attendance & homework, achievements),
 // Participate (teacher communication), Support (home learning, weekly briefing). Voice-first: every section has a
@@ -92,14 +93,18 @@ export function Overview({ user, childId, kids, setChildId, agent, setPage, refr
       </Head>
       <p className="lead">{d.say}</p>
       <div className="grid four">
-        <button className="stat as-link" onClick={() => setPage('pjourney')}><b>{d.progress.understood}/{d.progress.topics_practised}</b><small>topics understood / practised</small></button>
-        <button className="stat as-link" onClick={() => setPage('attendance')}><b>{att.rate_pct == null ? '—' : `${att.rate_pct}%`}</b><small>attendance, last 30 days</small></button>
-        <button className="stat as-link" onClick={() => setPage('attendance')}><b>{d.homework.pending.length + d.homework.overdue.length}</b><small>homework to do{d.homework.overdue.length ? ` · ${d.homework.overdue.length} overdue` : ''}</small></button>
-        <div className="stat"><b>{d.upcoming_tests[0]?.day || '—'}</b><small>{d.upcoming_tests[0]?.title || 'no test scheduled'}</small></div>
+        <Metric onClick={() => setPage('pjourney')} value={d.progress.topics_practised ? `${d.progress.understood} of ${d.progress.topics_practised}` : '—'}
+          label="topics understood" explain={d.progress.topics_practised ? 'of the topics practised with Guru' : 'no practice yet'} />
+        <Metric onClick={() => setPage('attendance')} value={att.rate_pct == null ? '—' : `${att.rate_pct}%`} label="attendance"
+          explain={att.rate_pct == null ? 'the school has not recorded it yet' : 'of school days in the last 30 days'} />
+        <Metric onClick={() => setPage('attendance')} value={d.homework.pending.length + d.homework.overdue.length} label="homework to do"
+          explain={d.homework.overdue.length ? `${d.homework.overdue.length} past the due date` : 'nothing late'} />
+        <Metric value={d.upcoming_tests[0] ? niceDate(d.upcoming_tests[0].day) : '—'} label={d.upcoming_tests[0]?.title || 'next test'}
+          explain={d.upcoming_tests[0] ? 'next test' : 'no test scheduled'} />
       </div>
       {b && (
         <div className="card pp-briefing">
-          <div className="row"><h3 className="grow">📻 This week's briefing <small className="muted">{b.week}</small></h3><Listen agent={agent} user={user} text={b.say_translated || b.say} /></div>
+          <div className="row"><h3 className="grow">📻 This week's briefing</h3><Listen agent={agent} user={user} text={b.say_translated || b.say} /></div>
           <p>{b.say_translated || b.say}</p>
           <div className="grid three small">
             <div><h4>Learned</h4>{b.learned.join(', ') || '—'}</div>
@@ -108,7 +113,7 @@ export function Overview({ user, childId, kids, setChildId, agent, setPage, refr
           </div>
           <p className="small">🏠 <b>At home:</b> {b.home_activity.activities[0]}</p>
           {b.teacher_intervention.recommended
-            ? <p className="note warn small">Talking to the teacher would help: {b.teacher_intervention.reasons.join('; ')} <button className="ghost small" onClick={() => setPage('messages')}>Message the teacher</button></p>
+            ? <p className="note warn small">Talking to the teacher would help. {b.teacher_intervention.reasons.join('. ')}. <button className="ghost small" onClick={() => setPage('messages')}>Message the teacher</button></p>
             : <p className="small muted">No extra teacher support seems needed right now.</p>}
           <small className="muted">{b.evidence_note}</small>
         </div>
@@ -202,7 +207,7 @@ export function AttendanceHomework({ user, childId, agent, refreshKey }) {
           <p>{a.say}</p>
           <div className="pp-weeks att">{a.weekly.map((w) => <div key={w.week_ending} title={`week to ${w.week_ending}: ${w.present}/${w.marked}`} style={{ height: `${w.rate == null ? 2 : Math.round(w.rate * 60) + 4}px` }} />)}</div>
           {a.trend && <small className="muted">Trend: {a.trend}</small>}
-          <div className="pp-days">{a.records.slice(0, 20).map((r) => <span key={r.day} className={`chip ${color[r.status] || ''}`} title={r.status}>{r.day.slice(5)} {r.status === 'present' ? '✓' : r.status === 'late' ? 'late' : '✗'}</span>)}</div>
+          <div className="pp-days">{a.records.slice(0, 20).map((r) => <span key={r.day} className={`chip ${color[r.status] || ''}`} title={r.status}>{niceDate(r.day)} · {r.status === 'present' ? '✓ present' : r.status === 'late' ? 'late' : 'absent'}</span>)}</div>
           {a.notes.length > 0 && <><h4>Absence notes</h4>{a.notes.map((n, i) => <p key={i} className="small">“{n.text}” <span className="muted">{n.from} · {n.when}</span></p>)}</>}
           {a.absences.length > 0 && <button className="ghost small" onClick={async () => setAbs((await api.get(`/api/family/${user.id}/child/${childId}/absence`)).say)}>What was missed?</button>}
           {abs && <p className="note small">{abs}</p>}
@@ -210,8 +215,8 @@ export function AttendanceHomework({ user, childId, agent, refreshKey }) {
         <div className="card">
           <div className="row"><h3 className="grow">Homework</h3><Listen agent={agent} user={user} text={h.say} /></div>
           <p>{h.say}</p>
-          {h.overdue.map((x) => <p key={x.id} className="small bad-text">Overdue: {x.title}{x.due_day ? ` (due ${x.due_day})` : ''}</p>)}
-          {h.pending.map((x) => <p key={x.id} className="small">To do: {x.title}{x.due_day ? ` · due ${x.due_day}` : ''}</p>)}
+          {h.overdue.map((x) => <p key={x.id} className="small try-text">Past the due date: {x.title}{x.due_day ? ` (was due ${niceDate(x.due_day)})` : ''}</p>)}
+          {h.pending.map((x) => <p key={x.id} className="small">To do: {x.title}{x.due_day ? ` · due ${niceDate(x.due_day)}` : ''}</p>)}
           {h.completed.map((x) => <p key={x.id} className="small muted">Done: {x.title}{x.score_pct != null ? ` · ${x.score_pct}%` : ''}{x.on_time ? ' · on time' : ''}{x.feedback ? ` · “${x.feedback}”` : ''}</p>)}
           <small className="muted">Handed in {h.consistency.done} of {h.consistency.total} · {h.consistency.on_time} on time</small>
           {h.suggested_revision.length > 0 && <p className="small">Suggested revision: {h.suggested_revision.join(', ')}</p>}

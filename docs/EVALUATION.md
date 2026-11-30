@@ -1,167 +1,177 @@
 # Evaluation
 
-Three evaluations, each a script in `eval/` that writes JSON to `eval/results/` (shown on the app's
-Evaluation page). The numbers below were produced on this repository as it stands.
+What has been measured, how, on what data, and what it does and does not show.
 
-| Evaluation | Script | Status |
-|---|---|---|
-| Retrieval and refusal gate | `eval/run_retrieval_eval.py` | **Run.** No model calls. |
-| Personalisation with simulated students | `eval/simulate.py` | **Run**, on a stand-in concept graph (see below). |
-| Generation quality (RAGAS) and grounding | `eval/run_ragas.py` | **Not run yet.** Needs API keys. No numbers are claimed. |
+**The short version:** all learner evaluations use **simulated students**. They show that the engine behaves as designed under stated assumptions. **They are not evidence of learning gains in real classrooms.** No real-student study has been run yet; the planned pilot is described at the end.
 
-Three pipeline stages also need a model and so are **untested against a real model**: figure
-reading, concept-graph extraction, and question generation with its verifier. Their surrounding
-code is exercised by scripted tests (`tests/test_pipeline.py`), which say nothing about model
-quality.
+## Results at a glance
 
-## 1. Test set
-
-`eval/testset.json`, written by hand for the default course:
-
-- **58 answerable questions** with reference answers and gold source locations: 37 anchored on
-  slides, 16 textbook-only, 2 video-anchored, 3 about figures.
-- **10 off-topic questions** (transformers, photosynthesis, TCP vs UDP, ...).
-- **10 in-domain questions the material does not cover** (Chebyshev's inequality, moment
-  generating functions, Poisson *process*, ...). Each was confirmed absent by keyword search. These
-  are the hard negatives: they look like course questions.
-
-Gold locations were found by reading the slides and keyword-searching the textbook and captions,
-not with the retriever. After the first run, the four questions with no gold hit were judged by
-hand; the retrieved passages did answer them, so those locations were added to the gold lists
-(pooled relevance judging). Before that correction hybrid hit@8 was 0.931.
-
-## 2. Retrieval and refusal gate
-
-996 units indexed, top 8 retrieved, 58 answerable questions.
-
-| Retriever | hit@1 | hit@3 | hit@8 | MRR | gold-source recall |
+| # | What was evaluated | Population / data | Headline result | Baseline | Type |
 |---|---|---|---|---|---|
-| **hybrid** (used) | 0.621 | 0.845 | 1.000 | 0.757 | 0.879 |
-| dense only | 0.621 | 0.793 | 0.983 | 0.741 | 0.879 |
-| BM25 only | 0.517 | 0.828 | 0.897 | 0.662 | 0.799 |
+| 1 | Backend correctness | 385 pytest tests | **378 passed**, 7 skipped (live-provider tests need keys) | — | Automated tests |
+| 2 | Frontend correctness | 53 Vitest tests | **53 passed** | — | Automated tests |
+| 3 | Interactive demo, end to end | 18-step tour × 3 screen widths, headless Chrome, no backend | **18/18 steps** at each width; 0 backend requests; 0 console errors | — | Automated E2E |
+| 4 | Misconception diagnosis in full Guru lessons | **206 simulated students**, 22-turn lessons | Precision **1.00**, recall **0.93**, F1 **0.96**; false labels **0%** (clean and noisy) | Naive one-shot grader: precision 0.88, recall 0.96, F1 0.92; false labels 7.5% (clean) / 20% (noisy) | **Synthetic** |
+| 5 | Reading spoken answers | 34 hand-written utterances (EN, Hinglish, Devanagari, code-mixed) | **34/34** | — | Hand-built test set |
+| 6 | Retrieval (grounded tutor) | 58 answerable questions, 996 indexed units | Hybrid hit@3 **0.845**, hit@8 **1.00**, MRR **0.757** | Dense only: 0.793 / 0.983 / 0.741; BM25 only: 0.828 / 0.897 / 0.662 | Hand-built test set |
+| 7 | Refusal gate | 58 answerable, 10 off-topic, 10 uncovered in-domain questions | Held-out half: 100% answerable passed, 100% off-topic declined, 80% uncovered declined | Without the rare-term rescue: 89.7% answerable passed | Hand-built test set |
+| 8 | Question selection and mastery estimation | 30 simulated students × 8 sessions (stand-in graph) | Mastery gain **+0.118**; final estimate RMSE 0.394, AUC 0.768 | Random +0.010; syllabus order +0.036 | **Synthetic** |
+| — | Generation quality (RAGAS faithfulness, relevancy) | — | **Not run.** Needs API keys; no numbers are claimed | — | — |
 
-Hybrid's advantage over dense alone is small and comes from proper nouns ("Galton board" has a top
-embedding similarity of only 0.54 but is found lexically).
+All runs are on 30 Nov 2026. Every row is re-run automatically in CI except 4–8, which are offline scripts (commands below).
 
-By where the answer lives (hybrid): slides hit@1 0.568, textbook 0.750, video 0.500 (n = 2),
-figures 0.667 (n = 3). Slide questions rank lower at 1 because a lecture transcript often
-outranks the slide it explains; all are found by rank 8.
+## 1–3. Automated tests
 
-**Refusal gate** (first refusal layer only: similarity threshold plus rare-term rescue). The
-threshold was fitted on half the questions and scored on the other half.
-
-| | answerable passed | off-topic declined | uncovered in-domain declined |
-|---|---|---|---|
-| Held-out half, threshold 0.735 | 100% | 100% | 80% |
-| All 78 questions | 100% | 90% | 60% |
-| All, without the rare-term rescue | 89.7% | 100% | 90% |
-
-Results are flat for thresholds from 0.70 to 0.75; the product default is 0.72. The gate is
-deliberately tuned not to block answerable questions. The in-domain questions that pass it are
-meant to be caught by the generator's own coverage judgement, which only `run_ragas.py` measures.
-
-Limits: the test set is small; gold lists hold verified places only, so location precision (0.276)
-is a lower bound and is not a meaningful quality number; the rare-term rule was designed while
-looking at this test set, so the held-out half is not a fully independent test of it; figure units
-did not exist for this run, so figure questions were matched through slide text only.
-
-## 3. Personalisation with simulated students
-
-`eval/simulate.py` runs the production learner model (`learner.py`, unmodified) against 30
-simulated students: 5 profiles (novice, average, gaps in prerequisites, forgetful, strong
-reviser) × 6 seeds. Each has a hidden true knowledge state, slip rate, learning rate, forgetting
-rate and two seeded misconceptions. 8 sessions of 10 questions, 2 days apart. Every policy meets
-the identical students.
-
-**This run used a stand-in concept graph** (`eval/fixtures/probability_graph.json`, 34 concepts,
-written by hand to mirror the syllabus), because the real graph needs a generator key. Re-run
-`python eval/simulate.py` after ingestion with a key to use the extracted graph.
-
-### Mastery gain by question-selection policy
-
-True mastery is the fraction of concepts the simulated student really knows.
-
-| Policy | Mastery gain | Pramana minus this (95% CI) | Repetition rate | In-zone rate |
-|---|---|---|---|---|
-| **Pramana** | **+0.118** | | 0.0% | 0.401 |
-| Random questions | +0.010 | +0.108 [+0.069, +0.148] | 8.3% | 0.112 |
-| Syllabus order | +0.036 | +0.081 [+0.036, +0.125] | 0.0% | 0.164 |
-| Pramana, no prerequisite structure | +0.099 | +0.019 [−0.016, +0.053] | 0.0% | 0.354 |
-| Pramana, no forgetting | +0.121 | −0.003 [−0.044, +0.034] | 0.0% | 0.386 |
-
-"In-zone" is the share of questions on a concept the student does not yet know but is ready to
-learn. Pramana spends session 0 on a no-feedback diagnostic, so it has one fewer teaching session
-than the baselines and still gains more.
-
-By profile, Pramana gained +0.255 (novice), +0.201 (average), +0.064 (gaps in prerequisites),
-+0.142 (strong reviser) and **lost** 0.074 for the forgetful profile (random lost 0.118).
-
-### Does the mastery estimate improve with more data?
-
-Error of the model's estimates against the hidden truth, by session (Pramana policy):
-
-| Session | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 |
-|---|---|---|---|---|---|---|---|---|---|
-| RMSE | 0.449 | 0.418 | 0.416 | 0.416 | 0.391 | 0.388 | 0.393 | 0.399 | 0.394 |
-| AUC | 0.564 | 0.590 | 0.677 | 0.681 | 0.757 | 0.771 | 0.761 | 0.755 | 0.768 |
-
-Estimates improve through session 4 and then plateau.
-
-### Learner-model ablation, on identical answer logs
-
-| Estimator | Final RMSE (2-day gaps) | Final RMSE (weekly sessions) |
+| Suite | What it covers | Command |
 |---|---|---|
-| Full model | 0.394 | 0.340 |
-| No prerequisite structure | 0.425 | 0.382 |
-| No forgetting | 0.366 | 0.341 |
-| Plain BKT | 0.383 | 0.364 |
+| Backend `pytest` (`tests/`) | Learner model, quote-lock, sandbox, grading; Guru lessons and diagnosis; the voice agent, intents and multilingual handling; school, family and parent views; access rules (`test_auth.py`); low-resource modes; voice features; hardening; known-issue regressions. Provider keys are blanked by `tests/conftest.py`; `tests/live/` runs only with `PRAMANA_LIVE_TESTS=1` | `python -m pytest -q` |
+| Frontend (Vitest) | API client, navigation integrity (voice can reach every page), accessibility helpers, voice control (barge-in, echo), Demo Mode (audio controller, tour engine, router, isolation, data and audio consistency) | `cd frontend && npm test` |
+| Demo smoke (`scripts/demo_smoke.py`) | The whole guided tour on the built files only. Fails on any `/api` request, any other-site request (fonts excepted), console errors, sideways scrolling, unfinished steps, or a story that does not appear on screen | `python scripts/demo_smoke.py` |
 
-### What did not work
+**Note on skips:** 8 hardening tests serve the built frontend. Without `frontend/dist` they skip, giving 370 passed, 15 skipped. CI builds the frontend first.
 
-- **The forgetting component did not improve estimate accuracy.** Removing it lowered RMSE at
-  2-day spacing (0.366 vs 0.394) and made no difference at weekly spacing. As a selection policy
-  it also showed no measurable benefit (−0.003, interval spanning zero). It is kept because the
-  study schedule depends on it, but these results do not justify it on accuracy grounds.
-- **The benefit of prerequisite structure for learning gains is not established.** It improves
-  estimate accuracy (0.425 → 0.394) and in-zone targeting (0.354 → 0.401), but its effect on
-  mastery gain (+0.019) has an interval that includes zero at n = 30.
-- **Misconception detection from distractor choice was poor.** Recall 0.27 and precision 0.16 for
-  Pramana. Only 28% of seeded misconceptions were even observable (their concept drew two or more
-  wrong answers), since the selector tends to move to prerequisites instead. The product therefore
-  labels a misconception "likely" only when it recurs and "possible" otherwise.
-- **With weekly sessions every policy lost mastery**, because ten questions a week did not
-  outpace forgetting in this simulation. Pramana lost least (−0.043 vs −0.118 random, −0.104
-  syllabus).
-- **Estimate accuracy is modest in absolute terms** (final RMSE 0.39, AUC 0.77) after 80 answers
-  spread over 34 concepts.
+**CI:** `.github/workflows/ci.yml` runs on every push. It does a Python syntax check, imports every backend module, runs pytest on Python 3.11 and 3.13, runs the frontend tests and build, runs the demo smoke test, and builds the Docker image.
 
-### How much weight these numbers bear
+## 4. Misconception diagnosis benchmark
 
-Students are simulated, so this shows the system behaves as designed under stated assumptions; it
-is not evidence of learning gains in real students. The simulated world assumes a question needs
-the concept and its prerequisites, and that a concept is learned ten times more slowly while a
-prerequisite is missing. The learner model makes the same structural assumption, which favours it
-over the baselines. The zero repetition rate is a property of the selector (it never serves a seen
-question while an unseen one exists), not a finding. During development the learner model was
-revised three times after looking at these results (memory time constant, prerequisite
-consistency, crediting correct answers), so the reported run is not a pre-registered test.
+**Question:** can Guru tell a real misconception from an arithmetic slip or a misheard number, without wrongly labelling children?
 
-## 4. Generation quality: to run
+**How (`eval/guru_benchmark.py`, offline, no key, fixed seed 7):**
+- Simulated students with **known** ground truth take real Guru lessons through the production `session.turn` code, 22 turns each.
+- They make arithmetic slips, and are "heard" through a recogniser that sometimes turns "fifteen" into "fifty".
+- Two labellers see **the same answers**:
+  - **Guru (the product):** a matching answer only raises a hypothesis; Guru asks a discriminating follow-up and confirms only after it.
+  - **Naive baseline** (`diagnosis.naive_label`): labels a misconception the first time an answer matches a buggy rule, as a one-shot grader would.
 
-`python eval/run_ragas.py` runs the production chat pipeline on the test set and reports:
+**Population (206 simulated students):**
 
-- **RAGAS** on answerable questions: faithfulness, answer relevancy, context precision, context
-  recall. The judge is the verifier role, called through the project's own model layer; set
-  `PRAMANA_VERIFIER` to a different model from the generator so the judge is not grading itself.
-- **Grounding**: quote-lock pass rate, share of segments that are source-backed, outside or
-  unverified, share of verified citations landing on a gold location, false refusals on answerable
-  questions, and refusal precision and recall over the off-topic and uncovered sets (both layers
-  together).
+| Profile | Count |
+|---|---|
+| No misconception, clean speech | 40 |
+| No misconception, noisy (slips + mishearing) | 40 |
+| One known misconception, from the 21 in `guru/misconceptions.py` | 126 |
 
-Per-question rows are written to `eval/results/ragas_rows.json` for hand-checking the judge.
+**Metrics:**
+- **Precision:** correct misconception labels ÷ all labels given.
+- **Recall:** misconceptions correctly labelled ÷ the 126 students who have one.
+- **F1:** the harmonic mean of precision and recall.
+- **False-label rate:** share of misconception-free students who were given any label, reported separately for the clean and noisy groups.
 
-## 5. Tests
+**Results:**
 
-`python -m pytest tests -q`: 24 tests. `test_learner.py` pins the learner-model properties,
-`test_checks.py` the quote-lock, sandbox, grading and parsing helpers, and `test_pipeline.py` runs
-chat, the verification gate, a quiz and its report end to end with scripted model responses.
+| | Guru | Naive one-shot |
+|---|---|---|
+| Correct labels / missed / wrong labels | 117 / 9 / **0** | 121 / 5 / 16 |
+| Precision | **1.00** | 0.88 |
+| Recall | 0.93 | **0.96** |
+| F1 | **0.96** | 0.92 |
+| False labels, misconception-free students, clean speech | **0%** | 7.5% |
+| False labels, misconception-free students, noisy speech | **0%** | 20% |
+
+**How to read it:**
+- Every Guru confirmation came after a probe; the median was 3 turns to confirm. Guru asked a speech confirmation ("did you say 15 or 50?") 36 times.
+- **The trade-off is deliberate.** Guru misses 4 more real misconceptions than the naive grader, and in exchange never labels a child who does not hold one.
+
+**Spoken-answer reading (part of the same script):** 34 utterances, each with the value a teacher would accept. Guru read **34/34** correctly: 17 English, 11 Hinglish, 3 Devanagari, 3 code-mixed. The set includes hedged answers, reasoning given before or after the answer, Hindi fractions ("teen bata chaar"), "dedh", "saadhe" and "pata nahi".
+
+**Limits:**
+- The students are simulated from the same 21 buggy rules the engine knows, so this shows the engine finds the rules it encodes under realistic noise. It says nothing about misconceptions outside the library.
+- The noise model (slips, one kind of mishearing) is simpler than real classroom speech.
+- One seed, so there are no confidence intervals.
+- The utterance set is small and was written by the developers.
+
+## 5–7. Retrieval and refusal gate (grounded tutor)
+
+**What and how (`eval/run_retrieval_eval.py`):** no LLM calls, exactly reproducible. It runs over the default probability course: MIT OCW 6.041SC lectures and slides plus Grinstead & Snell, 996 units.
+
+**Test set:** `eval/testset.json`, written by hand, with:
+- **58 answerable questions** with gold source locations (37 slide, 16 textbook, 2 video, 3 figure);
+- **10 off-topic questions**;
+- **10 in-domain questions the material does not cover.** These are the hard negatives.
+
+**Metrics:**
+- **hit@k:** a gold location appears in the top k results.
+- **MRR:** mean of 1 ÷ the rank of the first gold hit.
+- **Gate rates:** the refusal-gate threshold is fitted on half the questions and scored on the other half.
+
+**Results:**
+
+| Retriever | hit@1 | hit@3 | hit@8 | MRR |
+|---|---|---|---|---|
+| **Hybrid (dense + BM25, used)** | 0.621 | **0.845** | **1.000** | **0.757** |
+| Dense only | 0.621 | 0.793 | 0.983 | 0.741 |
+| BM25 only | 0.517 | 0.828 | 0.897 | 0.662 |
+
+**Refusal gate:**
+
+| Questions | Answerable passed | Off-topic declined | Uncovered declined |
+|---|---|---|---|
+| Held-out half (threshold 0.735) | 100% | 100% | 80% |
+| All 78 questions | 100% | 90% | 60% |
+
+The gate is tuned never to block answerable questions. Uncovered in-domain questions that pass it are meant to be caught by the generator's own coverage judgement, which is not measured here.
+
+**Limits:**
+- The test set is small.
+- Gold locations were added for four questions after hand-judging the first run (pooled judging); hit@8 was 0.931 before that.
+- The rare-term rule was designed while looking at this set.
+- This measures the textbook tutor's retrieval, not Guru.
+
+## 8. Question selection and mastery estimation
+
+**What and how (`eval/simulate.py`):** the production learner model (`learner.py`, unmodified) runs against **30 simulated students**:
+- 5 profiles (novice, average, prerequisite gaps, forgetful, strong reviser) × 6 seeds;
+- each student has a hidden knowledge state, slip, learning and forgetting rates;
+- 8 sessions of 10 questions, 2 days apart.
+
+Every policy meets identical students. **The run used a hand-written stand-in concept graph** of 34 probability concepts (`eval/fixtures/probability_graph.json`).
+
+**Results:**
+
+| Policy | Mastery gain | Difference vs Pramāṇa (95% CI) |
+|---|---|---|
+| **Pramāṇa selector** | **+0.118** | — |
+| Random questions | +0.010 | +0.108 [+0.069, +0.148] |
+| Syllabus order | +0.036 | +0.081 [+0.036, +0.125] |
+
+Estimate accuracy against the hidden truth improves up to session 4, then plateaus: RMSE goes from 0.449 to 0.394, and AUC from 0.564 to 0.768.
+
+**What did not work** (reported on purpose):
+- **Forgetting component:** it did not improve estimate accuracy, and removing it gave a lower RMSE at 2-day spacing.
+- **Prerequisite structure:** its effect on mastery gain (+0.019) has a confidence interval that includes zero.
+- **Weekly sessions:** every policy lost mastery. Pramāṇa lost the least.
+- **Forgetful profile:** Pramāṇa lost mastery here too (−0.074).
+
+**Limits:**
+- The simulated world shares the model's own assumption that prerequisites matter, which favours the model.
+- The model was revised three times after seeing earlier runs, so this is not a pre-registered test.
+
+## Reproduce
+
+```bash
+pip install -r requirements.txt
+cd frontend && npm ci && npm test && npm run build && cd ..   # frontend tests + the build the backend tests and smoke test use
+python -m pytest -q                                          # backend: expect 378 passed, 7 skipped
+python scripts/ci_import_check.py                            # every backend module imports
+python scripts/demo_smoke.py                                 # demo tour, 3 widths (needs Google Chrome; set CHROME=path on Linux/macOS)
+python eval/guru_benchmark.py                                # misconception benchmark → eval/results/guru_benchmark.json (deterministic; ~15 min on a laptop)
+python eval/simulate.py                                      # selection/estimation study → eval/results/simulation.json
+cd backend && python -m pramana.cli ingest && cd ..          # once, for retrieval (downloads the course; no key needed for parsing and embedding)
+python eval/run_retrieval_eval.py                            # retrieval + refusal gate → eval/results/retrieval.json
+```
+
+None of these need an API key. `eval/run_ragas.py` (generation quality) does need one, and has not been run.
+
+## Overall limitations
+
+- **No real students yet.** Every learning number above is simulated or hand-built. We do not claim improved learning outcomes.
+- **Live providers are not benchmarked.**
+  - Gemini, Gemini Live and Gnani (REST) were verified to work in a live audit.
+  - Anthropic, Gnani Evon, streaming voice and Twilio were verified manually by the team.
+  - There are no latency or recognition-accuracy figures for real classroom audio.
+- **Narrow coverage.** Guru's evaluation covers 10 maths concepts and 21 misconceptions. Retrieval is measured on one probability course.
+- **Next step: a consented pilot** in design-partner schools. It would measure:
+  - first-time understanding of student speech, per language;
+  - teacher agreement with flagged misconceptions, by blind review;
+  - pre and post tests against a comparison class;
+  - teacher time saved.

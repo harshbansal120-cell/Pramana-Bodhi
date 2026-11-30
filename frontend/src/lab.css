@@ -158,3 +158,40 @@
 .lab q { color: #fde68a; }
 @media (max-width: 1100px) { .lab-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .lab-tools { grid-template-columns: repeat(2, 1fr); } }
 @media (max-width: 760px) { .lab-grid, .lab-grid.two { grid-template-columns: 1fr; } .lab-card.wide { grid-column: auto; } }
+
+/* Mind Lab: readable type scale and sections (the dark theme stays). Nothing below 13 px; body text 15–16 px. */
+.lab { font-size: 16px; }
+.lab-head { margin-bottom: 6px; }
+.lab h1.lab-title { font-size: 28px; margin-bottom: 4px; }
+.lab-sub { font-size: 16px; color: #b6c0d1; margin-bottom: 8px; max-width: 760px; }
+.lab .small, .lab small { font-size: 14px; }
+.lab-muted { color: #a3adbf; }
+.lab-card h3 { font-size: 16px; letter-spacing: 0; text-transform: none; color: #e6e9ef; }
+.lab-badge, .lab-tag { font-size: 13px; }
+.lab-pill, .lab .pill { font-size: 14px; padding: 6px 13px; }
+.lab-btn { font-size: 15px; }
+.lab-btn.small { font-size: 14px; padding: 6px 12px; }
+.lab-check, .lab-legend, .lab-legend-row, .lab-gloss, .lab-skill { font-size: 14px; }
+.lab-due, .lab-tend { font-size: 15px; }
+.lab-ring b { font-size: 15px; }
+.lab-ring small { font-size: 13px; }
+.lab-big-line small { font-size: 14px; }
+.lab-gauge-label { font-size: 14px; }
+.lab-axis { font-size: 12px; }
+.lab-node-t { font-size: 12.5px; }
+.lab-node-s { font-size: 11.5px; }
+.lab-tool b { font-size: 16px; }
+.lab-tool small { font-size: 14px; }
+.lab-tools { margin-bottom: 14px; }
+.lab-msg { font-size: 16px; }
+.lab-msg small { font-size: 12px; }
+.lab-step em { font-size: 13px; }
+.lab-input { font-size: 16px; }
+.lab p.small { line-height: 1.5; }
+.lab h4 { font-size: 15px; margin: 14px 0 6px; }
+/* tabs on the dark background */
+.lab .tabs { border-bottom-color: var(--l-line); margin: 8px 0 16px; }
+.lab .tabs button { color: #a3adbf; font-size: 15.5px; }
+.lab .tabs button[aria-selected="true"] { color: #fff; border-bottom-color: var(--l-green); background: transparent; }
+.lab .tabs button:hover { color: #fff; }
+@media (max-width: 760px) { .lab { padding: 18px 14px 80px; } .lab h1.lab-title { font-size: 24px; } }

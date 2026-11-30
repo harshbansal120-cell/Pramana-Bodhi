@@ -1,7 +1,8 @@
 import React, { useCallback, useEffect, useState } from 'react'
 import { api, masteryColor, pct } from '../api.js'
+import { EmptyState, Metric, PageHeader, Tabs } from '../components/ui.jsx'
 
-// Teacher Intelligence Studio: class-wide misconceptions, gaps, groups and practice.
+// Insights (formerly Teacher Intelligence Studio): class-wide misconceptions, gaps, groups and practice.
 // Every number on this page is computed from students' recorded answers; spoken questions are
 // answered from the same tables. Voice is the primary way in: the voice dock can open any section here
 // ("show me the heat map", "open Aarav's profile", "make a practice set") through the `focus` prop.
@@ -205,6 +206,7 @@ export default function Teacher({ agent, focus }) {
   const [upload, setUpload] = useState({ title: '', concepts: [] })
   const [error, setError] = useState('')
   const [sim, setSim] = useState(null)
+  const [tab, setTab] = useState('overview')
 
   const refresh = useCallback(() => {
     api.get('/api/guru/teacher/overview').then(setOv).catch((e) => setError(e.message))
@@ -214,7 +216,9 @@ export default function Teacher({ agent, focus }) {
 
   // questions go through the same voice brain as speech, so typed and spoken questions behave identically
   const ask = (question) => { if (question.trim()) { agent.send(question); setQ('') } }
-  const lastAgent = [...(agent?.turns || [])].reverse().find((t) => t.who === 'agent' && t.res)
+  // the latest reply to a question (not the greeting the conversation opens with)
+  const turns = agent?.turns || []
+  const lastAgent = [...turns].reverse().find((t, i, rev) => t.who === 'agent' && t.res && rev[i + 1]?.who === 'user')
   useEffect(() => { if (lastAgent) setAnswer({ question: '', answer: lastAgent.text, ...lastAgent.res }) }, [lastAgent])  // eslint-disable-line react-hooks/exhaustive-deps
 
   // voice-driven navigation inside the studio
@@ -222,11 +226,11 @@ export default function Teacher({ agent, focus }) {
     if (!focus) return
     const go = (id) => setTimeout(() => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 150)
     if (focus.view === 'student' && focus.id) setPick(focus.id)
-    if (focus.view === 'heatmap') go('t-heatmap')
-    if (focus.view === 'misconceptions') go('t-misconceptions')
-    if (focus.data?.practice) { setPractice(focus.data.practice); setOral(null); go('t-practice') }
-    if (focus.data?.simulation) { setSim(focus.data.simulation); go('t-simulator') }
-    if (focus.data?.oral) { setOral(focus.data.oral); setPractice(null); go('t-practice') }
+    if (focus.view === 'heatmap') { setTab('mastery'); go('t-heatmap') }
+    if (focus.view === 'misconceptions') { setTab('misconceptions'); go('t-misconceptions') }
+    if (focus.data?.practice) { setTab('practice'); setPractice(focus.data.practice); setOral(null); go('t-practice') }
+    if (focus.data?.simulation) { setTab('simulate'); setSim(focus.data.simulation); go('t-simulator') }
+    if (focus.data?.oral) { setTab('practice'); setOral(focus.data.oral); setPractice(null); go('t-practice') }
     if (focus.data?.demo_job) {
       const poll = async () => {
         const j = await api.get(`/api/guru/teacher/jobs/${focus.data.demo_job}`)
@@ -269,115 +273,124 @@ export default function Teacher({ agent, focus }) {
   }
 
   const concepts = cur?.concepts || []
+  const has = ov && ov.students > 0
+  const confirmed = has ? ov.misconceptions.reduce((a, m) => a + m.confirmed, 0) : 0
+  const TABS = [['overview', 'Overview'], ['misconceptions', 'Misconceptions', has ? ov.misconceptions.length : null], ['mastery', 'Mastery map'],
+    ['simulate', 'Plan ahead'], ['practice', 'Practice & oral tests'], ['material', 'Teaching material', sources.length || null]]
   return (
-    <div className="page teacher">
-      <h1>Teacher Studio</h1>
-      <p className="lead">See how your class thinks, not only what it scored. Misconceptions appear here only after Guru has
-        confirmed them with a follow-up question; every number is computed from students' recorded answers.</p>
+    <div className="page teacher insights">
+      <PageHeader title="Insights" purpose="Who is struggling, why, and what to do next. Every number comes from students' recorded answers; a misconception is counted only after Guru confirmed it with a follow-up question.">
+        <button className="ghost small" onClick={refresh}>Refresh</button>
+      </PageHeader>
 
-      <div className="card ask-card">
-        <h3>Ask about your class <small className="muted">or just say it, from any screen</small></h3>
-        <div className="row">
-          <input className="grow" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Which concepts are most students struggling with?"
-            onKeyDown={(e) => e.key === 'Enter' && ask(q)} />
-          <button onClick={() => ask(q)} disabled={agent?.state === 'thinking'}>Ask</button>
+      <section className="card t-ask" aria-labelledby="t-ask-title">
+        <h2 id="t-ask-title">Ask about your class</h2>
+        <p className="muted">Type here, or just say it from any screen with the microphone.</p>
+        <div className="row t-ask-row">
+          <input className="grow" value={q} onChange={(e) => setQ(e.target.value)} placeholder="e.g. Which concepts are most students struggling with?"
+            aria-label="Ask about your class" onKeyDown={(e) => e.key === 'Enter' && ask(q)} />
+          <button onClick={() => ask(q)} disabled={agent?.state === 'thinking' || !q.trim()}>Ask</button>
         </div>
-        <div className="row wrap">{QUESTIONS.map((x) => <button key={x} className="ghost small" onClick={() => { setQ(x); ask(x) }}>{x}</button>)}</div>
-        {answer && (
-          <div className="t-answer">
-            <p>{answer.answer}</p>
+        <div className="t-examples" aria-label="Example questions">
+          {QUESTIONS.map((x) => <button key={x} className="chip-btn" onClick={() => { setQ(x); ask(x) }}>{x}</button>)}
+        </div>
+        {agent?.state === 'thinking' && <p className="muted">Thinking…</p>}
+        {answer && <div className="t-answer" aria-live="polite"><small>Answer</small><p>{answer.answer}</p></div>}
+      </section>
+      {error && <p className="note bad" role="alert">{error}</p>}
+
+      {ov && !has && (
+        <EmptyState icon="insight" title="No lessons yet" action={busy.startsWith('seed') ? `Simulating class… ${busy.slice(5)}` : 'Load a demo class'} onAction={busy ? undefined : seed}>
+          Insights appear as soon as students have lessons with Guru. To see how it works first, load a demo class of simulated students.
+        </EmptyState>
+      )}
+
+      {has && (
+        <div className="grid four t-metrics">
+          <Metric value={ov.students} label="students with lessons" explain="have talked to Guru at least once" onClick={() => setTab('mastery')} />
+          <Metric value={confirmed} label="confirmed misconceptions" explain="checked with a follow-up question" onClick={() => setTab('misconceptions')} />
+          <Metric value={ov.groups.support.length} label="need support" explain="low mastery on what they practised" onClick={() => setTab('overview')} />
+          <Metric value={ov.alerts.length} label="mistakes that came back" explain="still there after re-teaching" onClick={() => setTab('overview')} />
+        </div>
+      )}
+      {ov?.demo && <p className="note warn">Demo data: students marked “(demo)” are simulated, with known misconceptions, to show this page. They are not real learners.{' '}
+        <button className="ghost small" onClick={unseed}>Remove demo students</button></p>}
+
+      <Tabs tabs={TABS} value={tab} onChange={setTab} label="Insights sections" />
+
+      {tab === 'overview' && (has ? (
+        <div className="grid two">
+          <div className="card">
+            <h3>Where the class struggles</h3>
+            <p className="muted small">Per topic: how many students are struggling, out of those who practised it.</p>
+            <Bars rows={ov.concepts.filter((c) => c.attempted > 0)} />
           </div>
-        )}
-      </div>
-      {error && <p className="note bad">{error}</p>}
-
-      <div className="row wrap">
-        <button className="ghost" onClick={seed} disabled={!!busy}>{busy.startsWith('seed') ? `Simulating class… ${busy.slice(5)}` : 'Load a demo class (simulated students)'}</button>
-        {ov?.demo && <button className="ghost" onClick={unseed}>Remove demo students</button>}
-        <button className="ghost" onClick={refresh}>Refresh</button>
-      </div>
-      {ov?.demo && <p className="note warn">Demo data: the students marked “(demo)” are simulated, with known misconceptions, to show the studio. They are not learner measurements.</p>}
-
-      {ov && ov.students > 0 ? (
-        <>
-          <div className="grid four">
-            <div className="stat"><b>{ov.students}</b><small>students with Guru lessons</small></div>
-            <div className="stat"><b>{ov.misconceptions.reduce((a, m) => a + m.confirmed, 0)}</b><small>confirmed misconceptions</small></div>
-            <div className="stat"><b>{ov.groups.support.length}</b><small>students needing support</small></div>
-            <div className="stat"><b>{ov.alerts.length}</b><small>persisted after remediation</small></div>
+          <div className="card">
+            <h3>Prerequisite gaps</h3>
+            {ov.gaps.length === 0 && <p className="muted">No prerequisite gap stands out yet.</p>}
+            {ov.gaps.slice(0, 5).map((g, i) => (
+              <p key={i}><b>{g.students}</b> struggling with <b>{g.concept.toLowerCase()}</b> are weak in <b>{g.prerequisite.toLowerCase()}</b></p>
+            ))}
+            <h3>Groups for differentiated work</h3>
+            {Object.entries(ov.groups).map(([g, names]) => (
+              <div key={g} className="t-group"><span className={`g-group grp-${g}`}>{g}</span> <span>{names.length}: {names.slice(0, 8).join(', ')}{names.length > 8 ? '…' : ''}</span></div>
+            ))}
           </div>
-
-          <div className="grid two">
-            <div className="card">
-              <h3>Where the class struggles</h3>
-              <Bars rows={ov.concepts.filter((c) => c.attempted > 0)} />
-            </div>
-            <div className="card">
-              <h3>Prerequisite gaps</h3>
-              {ov.gaps.length === 0 && <p className="muted">No prerequisite gap stands out yet.</p>}
-              {ov.gaps.slice(0, 5).map((g, i) => (
-                <p key={i}><b>{g.students}</b> struggling with <b>{g.concept.toLowerCase()}</b> are weak in <b>{g.prerequisite.toLowerCase()}</b></p>
-              ))}
-              <h4>Groups for differentiated work</h4>
-              {Object.entries(ov.groups).map(([g, names]) => (
-                <div key={g} className="t-group"><span className={`g-group grp-${g}`}>{g}</span> <small>{names.length}: {names.slice(0, 8).join(', ')}{names.length > 8 ? '…' : ''}</small></div>
-              ))}
-            </div>
-          </div>
-
-          <div className="card" id="t-misconceptions">
-            <h3>Misconceptions across the class</h3>
-            <table className="table">
-              <thead><tr><th>Misconception</th><th>Type</th><th>Confirmed</th><th>Suspected</th><th>What students said</th><th>Suggested activity</th></tr></thead>
-              <tbody>
-                {ov.misconceptions.map((m) => (
-                  <tr key={m.misconception_id}>
-                    <td><b>{m.name}</b><br /><small className="muted">{m.concept} · {m.belief}</small></td>
-                    <td><small>{m.category}</small></td>
-                    <td><b className="bad-text">{m.confirmed}</b></td>
-                    <td>{m.suspected}</td>
-                    <td className="quotes">{m.evidence.map((e, i) => <div key={i}><small>{e.student}:</small> <q>{e.said}</q></div>)}</td>
-                    <td><small>{m.activity}</small></td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-
-          <div className="card" id="t-heatmap">
-            <h3>Class mastery <small className="muted">click a student for their profile and transcript</small></h3>
-            <Heatmap roster={ov.roster} concepts={ov.concepts} onPick={setPick} />
-          </div>
-
           {ov.alerts.length > 0 && (
-            <div className="card">
+            <div className="card t-wide">
               <h3>Needs your attention</h3>
               {ov.alerts.slice(0, 10).map((a) => <p key={a.id}><b>{a.name}</b>: {a.note}</p>)}
             </div>
           )}
-        </>
-      ) : <div className="card"><p className="muted">No student has had a Guru lesson yet. Start one on the Guru page, or load the demo class.</p></div>}
+        </div>
+      ) : <p className="muted">Nothing to show yet.</p>)}
 
-      {ov && ov.students > 0 && <Simulator concepts={concepts} initial={sim} />}
+      {tab === 'misconceptions' && (has ? (
+        <div className="card" id="t-misconceptions">
+          <h3>Misconceptions across the class</h3>
+          {ov.misconceptions.length === 0 && <p className="muted">No misconception has been seen yet.</p>}
+          <div className="t-miscs">
+            {ov.misconceptions.map((m) => (
+              <article key={m.misconception_id} className="t-misc">
+                <div className="row wrap"><b className="grow">{m.name}</b>
+                  <span className="pchip try">{m.confirmed} confirmed</span><span className="pchip info">{m.suspected} suspected</span></div>
+                <p className="muted">{m.concept} · believes “{m.belief}” · {m.category}</p>
+                {m.evidence?.length > 0 && <div className="quotes"><b>What students said:</b>{m.evidence.map((e, i) => <div key={i}>{e.student}: <q>{e.said}</q></div>)}</div>}
+                {m.activity && <p><b>Suggested activity:</b> {m.activity}</p>}
+              </article>
+            ))}
+          </div>
+        </div>
+      ) : <p className="muted">Nothing to show yet.</p>)}
 
-      <div className="grid two">
+      {tab === 'mastery' && (has ? (
+        <div className="card" id="t-heatmap">
+          <h3>Class mastery</h3>
+          <p className="muted small">Each cell is a student's mastery of a topic (%). Empty means not practised yet. Choose a student for their profile and lesson transcript.</p>
+          <Heatmap roster={ov.roster} concepts={ov.concepts} onPick={setPick} />
+        </div>
+      ) : <p className="muted">Nothing to show yet.</p>)}
+
+      {tab === 'simulate' && (has ? <Simulator concepts={concepts} initial={sim} /> : <p className="muted">The simulator needs students with lessons.</p>)}
+
+      {tab === 'practice' && (
         <div className="card" id="t-practice">
           <h3>Differentiated practice and oral tests</h3>
-          <div className="row wrap">
-            <select value={pForm.concept} onChange={(e) => setPForm({ ...pForm, concept: e.target.value })}>
+          <div className="row wrap t-form">
+            <label>Topic<select value={pForm.concept} onChange={(e) => setPForm({ ...pForm, concept: e.target.value })}>
               {concepts.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-            </select>
-            <select value={pForm.group} onChange={(e) => setPForm({ ...pForm, group: e.target.value })}>
+            </select></label>
+            <label>Group<select value={pForm.group} onChange={(e) => setPForm({ ...pForm, group: e.target.value })}>
               <option value="support">Support</option><option value="on-track">On track</option><option value="extend">Extend</option>
-            </select>
-            <select value={pForm.context} onChange={(e) => setPForm({ ...pForm, context: e.target.value })}>
+            </select></label>
+            <label>Setting<select value={pForm.context} onChange={(e) => setPForm({ ...pForm, context: e.target.value })}>
               {Object.entries(cur?.contexts || {}).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-            </select>
-            <select value={pForm.lang} onChange={(e) => setPForm({ ...pForm, lang: e.target.value })}>
+            </select></label>
+            <label>Language<select value={pForm.lang} onChange={(e) => setPForm({ ...pForm, lang: e.target.value })}>
               <option value="en">English</option><option value="hinglish">Hinglish</option>
-            </select>
+            </select></label>
           </div>
-          <div className="row"><button onClick={makePractice}>Practice set</button><button className="ghost" onClick={makeOral}>Oral assessment</button></div>
+          <div className="row"><button onClick={makePractice}>Make a practice set</button><button className="ghost" onClick={makeOral}>Make an oral test</button></div>
           {practice && (
             <ol className="t-items">
               {practice.items.map((it, i) => <li key={i}>{it.question}<br /><small className="muted">Answer {it.answer} · {it.solution}</small>
@@ -385,30 +398,39 @@ export default function Teacher({ agent, focus }) {
             </ol>
           )}
           {oral && (
-            <table className="table">
+            <div className="table-wrap"><table className="table">
               <thead><tr><th>Ask aloud</th><th>Answer</th><th>If the student says</th><th>It suggests</th></tr></thead>
-              <tbody>{oral.map((o, i) => <tr key={i}><td>{o.question}</td><td>{o.answer}</td><td>{o.if_student_says}</td><td><small>{o.that_means}</small></td></tr>)}</tbody>
-            </table>
+              <tbody>{oral.map((o, i) => <tr key={i}><td>{o.question}</td><td>{o.answer}</td><td>{o.if_student_says}</td><td>{o.that_means}</td></tr>)}</tbody>
+            </table></div>
           )}
-          <p className="muted small">Answer keys are computed by code from the problem's numbers, never written by a model.</p>
+          <p className="muted small">Answer keys are computed by code from each problem's numbers, never written by an AI model.</p>
         </div>
+      )}
+
+      {tab === 'material' && (
         <div className="card">
           <h3>Teaching material</h3>
           <p className="muted">Upload a chapter (for example the NCERT PDF). Guru quotes it, with the page, when it teaches, and
             labels everything else as an illustrative example.</p>
           <form onSubmit={doUpload} className="grid">
-            <input name="file" type="file" accept="application/pdf" />
-            <input placeholder="Title, e.g. Class 7 Ch 2 Fractions and Decimals" value={upload.title} onChange={(e) => setUpload({ ...upload, title: e.target.value })} />
-            <div className="row wrap">{concepts.filter((c) => c.id !== 'm-arith').map((c) => (
+            <label>Chapter PDF<input name="file" type="file" accept="application/pdf" /></label>
+            <label>Title<input placeholder="e.g. Class 7 Ch 2 Fractions and Decimals" value={upload.title} onChange={(e) => setUpload({ ...upload, title: e.target.value })} /></label>
+            <fieldset className="t-concepts"><legend>Topics it covers</legend>{concepts.filter((c) => c.id !== 'm-arith').map((c) => (
               <label key={c.id} className="check-row"><input type="checkbox" checked={upload.concepts.includes(c.id)}
                 onChange={(e) => setUpload({ ...upload, concepts: e.target.checked ? [...upload.concepts, c.id] : upload.concepts.filter((x) => x !== c.id) })} />
-                <small>{c.name}</small></label>
-            ))}</div>
+                {c.name}</label>
+            ))}</fieldset>
             <button disabled={busy === 'upload'}>{busy === 'upload' ? 'Reading the chapter…' : 'Upload chapter'}</button>
           </form>
-          {sources.map((s) => <p key={s.id}><b>{s.title}</b> <small className="muted">{s.units} citable passages</small></p>)}
+          {sources.map((s) => <p key={s.id}><b>{s.title}</b> <span className="muted">· {s.units} citable passages</span></p>)}
         </div>
-      </div>
+      )}
+
+      {!ov?.demo && has && (
+        <p className="muted small t-demo-link">Want to see more patterns?{' '}
+          <button className="ghost small" onClick={seed} disabled={!!busy}>{busy.startsWith('seed') ? `Simulating class… ${busy.slice(5)}` : 'Load a demo class (simulated students)'}</button>
+        </p>
+      )}
 
       {pick && <StudentDetail id={pick} onClose={() => setPick(null)} />}
     </div>

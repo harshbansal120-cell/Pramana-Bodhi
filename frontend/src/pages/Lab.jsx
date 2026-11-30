@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react'
 import { api, pct } from '../api.js'
+import { Tabs } from '../components/ui.jsx'
 import { DebatePanel, ExperimentPanel, RadarCheck, TransferPanel, WorkingPanel } from './LabTools.jsx'
 
 // Mind Lab: how the student thinks, remembers and transfers, all inferred from what they did.
@@ -135,6 +136,7 @@ export default function Lab({ student, setPage, labFocus, clearLabFocus }) {
   const [d, setD] = useState(null)
   const [err, setErr] = useState('')
   const [tool, setTool] = useState(null)
+  const [section, setSection] = useState('me')   // Mind Lab sections (tabs)
   const [why, setWhy] = useState(null)
   const [sel, setSel] = useState(null)
   const [check, setCheck] = useState(null)
@@ -146,8 +148,8 @@ export default function Lab({ student, setPage, labFocus, clearLabFocus }) {
   const load = useCallback(() => api.get(`/api/guru/students/${student.id}/lab`).then(setD).catch((e) => setErr(e.message)), [student.id])
   useEffect(() => { load() }, [load])
   useEffect(() => {
-    if (labFocus?.experiment) { setTool('experiment'); setExpInit(labFocus.experiment); clearLabFocus?.() }
-    else if (labFocus?.tool) { setTool(labFocus.tool); clearLabFocus?.() }
+    if (labFocus?.experiment) { setTool('experiment'); setSection('tools'); setExpInit(labFocus.experiment); clearLabFocus?.() }
+    else if (labFocus?.tool) { setTool(labFocus.tool); setSection('tools'); clearLabFocus?.() }
   }, [labFocus])  // eslint-disable-line react-hooks/exhaustive-deps
   const lang = d?.session?.display_lang || (student.language === 'en' ? 'en' : 'hinglish')
   useEffect(() => {
@@ -194,93 +196,101 @@ export default function Lab({ student, setPage, labFocus, clearLabFocus }) {
   const nextFade = radar.items.find((r) => r.status !== 'not_learned')
   const transferable = d.transfer.length ? d.transfer : twin.nodes.filter((n) => n.attempts).map((n) => ({ concept_id: n.id, name: n.name }))
 
+  const SECTIONS = [['me', 'How I learn'], ['tools', 'Try it yourself'], ['twin', 'Why am I stuck?'], ['mistakes', 'My mistakes', d.mistakes.length || null], ['language', 'Language']]
+  const openTool = (k) => { setTool(k); setSection('tools') }
+
   return (
     <div className="lab">
-      <h1 className="lab-title">Mind Lab: how you think, remember and apply what you learn.</h1>
-      <p className="lab-sub">Guru doesn't ask how you like to learn. It works it out from what actually helped you learn. {dna.answers} answers so far.</p>
+      <header className="lab-head">
+        <h1 className="lab-title">Mind Lab</h1>
+        <p className="lab-sub">How you think, remember and use what you learn. Guru works this out from your own answers ({dna.answers} so far), not from a quiz about yourself.</p>
+      </header>
+      <Tabs tabs={SECTIONS} value={section} onChange={setSection} label="Mind Lab sections" />
 
-      <div className="lab-grid">
-        <Card title="Confidence calibration">
-          <Gauge value={dna.calibration.score} label={dna.calibration.score == null ? 'need 4+ answers' : dna.calibration.label.split(':')[0]} />
-          <p className="lab-muted small center">{dna.calibration.score == null ? 'Do you know when you are unsure? Answer a few questions to find out.'
-            : `${dna.calibration.wrong_while_confident} wrong answer(s) given with confidence.`}</p>
-        </Card>
+      {section === 'me' && (
+        <div className="lab-grid">
+          <Card title="Do you know when you're unsure?">
+            <Gauge value={dna.calibration.score} label={dna.calibration.score == null ? 'need 4+ answers' : dna.calibration.label.split(':')[0]} />
+            <p className="lab-muted small center">{dna.calibration.score == null ? 'Answer a few questions and say how sure you are to find out.'
+              : `${dna.calibration.wrong_while_confident} wrong answer(s) given with confidence.`}</p>
+          </Card>
 
-        <Card title="Forgetting radar" extra={due.length > 0 && <span className="lab-badge warn">{due.length} due</span>}>
-          <div className="lab-big-line">{nextFade ? (nextFade.days_to_threshold <= 0 ? 'Due now' : `${Math.round(nextFade.days_to_threshold)} days`) : '–'}
-            <small>{nextFade ? `until ${nextFade.name.toLowerCase()} fades` : 'nothing learned yet'}</small></div>
-          <AreaChart series={radar.items.filter((r) => r.status !== 'not_learned').slice(0, 4)} threshold={radar.threshold} />
-          {due.slice(0, 3).map((r) => (
-            <div key={r.concept_id} className="lab-due">
-              <span className="grow">{r.name}<small> · recall {pct(r.recall)} · learned {Math.round(r.days_since)}d ago</small></span>
-              <button className="lab-btn small" onClick={() => setCheck(r.concept_id)}>Quick check</button>
-            </div>
-          ))}
-        </Card>
-
-        <Card title="Learning DNA" extra={<span className="lab-badge">{dna.reasoning_style.evidence} trials</span>}>
-          <small className="lab-muted">Learns best from</small>
-          <div className="lab-big-word">{dna.reasoning_style.inferred_label || 'Still finding out'}</div>
-          <div className="lab-stack" aria-label="Share of teaching trials by explanation style">
-            {resp.length ? resp.map((r) => <i key={r.style} style={{ width: `${(r.trials / totalTrials) * 100}%`, background: STYLE_COLORS[r.style] }} title={r.label} />)
-              : <i style={{ width: '100%', background: '#1e293b' }} />}
-          </div>
-          {dna.learning_response.map((r) => (
-            <div key={r.style} className="lab-legend">
-              <i style={{ background: STYLE_COLORS[r.style] }} /><span className="grow">{r.label}</span>
-              <small>{r.trials ? `${r.successes}/${r.trials} next-item · lift ${r.lift >= 0 ? '+' : ''}${Math.round(r.lift * 100)}` : 'not tried'}</small>
-            </div>
-          ))}
-        </Card>
-
-        <Card title="Transfer score" extra={<button className="lab-pill" onClick={() => setTool('transfer')}>Test</button>}>
-          <div className="lab-rings">
-            {topics.map((t) => <Ring key={t.topic} value={t.transfer} color={TOPIC_RING[t.topic][0]} icon={TOPIC_RING[t.topic][1]} label={t.topic}
-              sub={t.mastery == null ? 'not started' : `mastery ${pct(t.mastery)}${t.bound ? ' · context-bound' : ''}`} />)}
-          </div>
-          <p className="lab-muted small">Right answers in settings where you did not learn the concept.</p>
-        </Card>
-
-        <Card title="Error tendencies">
-          {dna.error_tendencies.filter((t) => t.count > 0).length === 0 && <p className="lab-muted">No pattern yet.</p>}
-          {dna.error_tendencies.filter((t) => t.count > 0).slice(0, 5).map((t) => (
-            <div key={t.id} className="lab-tend">
-              <div className="row"><span className="grow">{t.label}</span><b>{t.count}</b></div>
-              <div className="lab-bar"><i style={{ width: `${Math.min(100, t.rate * 300)}%` }} /></div>
-              {t.examples[0] && <small className="lab-muted">“{t.examples[0].said}”</small>}
-            </div>
-          ))}
-          {dna.retention.fastest_fading && <p className="lab-muted small">Fades fastest: {dna.retention.fastest_fading.name} (half-life ~{dna.retention.fastest_fading.half_life_days} days)</p>}
-        </Card>
-
-        <Card title="Learning DNA profile" className="tall">
-          <Spider axes={spiderAxes} />
-          {dna.insights.map((s, i) => <p key={i} className="lab-muted small">• {s}</p>)}
-        </Card>
-
-        <Card title="Lab tools" className="wide">
-          <div className="lab-tools">
-            {TOOLS.map(([k, icon, t, sub]) => (
-              <button key={k} className={`lab-tool ${tool === k ? 'on' : ''}`} onClick={() => setTool(tool === k ? null : k)}>
-                <span className="lab-tool-icon">{icon}</span><b>{t}</b><small>{sub}</small>
-              </button>
+          <Card title="What you may forget soon" extra={due.length > 0 && <span className="lab-badge warn">{due.length} due</span>}>
+            <div className="lab-big-line">{nextFade ? (nextFade.days_to_threshold <= 0 ? 'Due now' : `${Math.round(nextFade.days_to_threshold)} days`) : '–'}
+              <small>{nextFade ? `until ${nextFade.name.toLowerCase()} fades` : 'nothing learned yet'}</small></div>
+            <AreaChart series={radar.items.filter((r) => r.status !== 'not_learned').slice(0, 4)} threshold={radar.threshold} />
+            {due.slice(0, 3).map((r) => (
+              <div key={r.concept_id} className="lab-due">
+                <span className="grow">{r.name}<small> · recall {pct(r.recall)} · learned {Math.round(r.days_since)}d ago</small></span>
+                <button className="lab-btn small" onClick={() => setCheck(r.concept_id)}>Quick check</button>
+              </div>
             ))}
-          </div>
-        </Card>
-      </div>
+          </Card>
 
-      {tool && (
-        <section className="lab-card lab-panel">
-          <header><h3>{TOOLS.find((x) => x[0] === tool)[2]}</h3><button className="lab-pill" onClick={() => setTool(null)}>Close</button></header>
-          {tool === 'debate' && <DebatePanel student={student} claims={d.claims} onDone={load} />}
-          {tool === 'working' && <WorkingPanel student={student} onDone={load} />}
-          {tool === 'experiment' && <ExperimentPanel student={student} types={d.experiment_types} initial={expInit} onDone={load} />}
-          {tool === 'transfer' && <TransferPanel student={student} concepts={transferable.length ? transferable : [{ concept_id: 'm-pct', name: 'Percentage of a quantity' }]} onDone={load} />}
-        </section>
+          <Card title="What helps you learn" extra={<span className="lab-badge">{dna.reasoning_style.evidence} trials</span>}>
+            <small className="lab-muted">You learn best from</small>
+            <div className="lab-big-word">{dna.reasoning_style.inferred_label || 'Still finding out'}</div>
+            <div className="lab-stack" aria-label="Share of teaching trials by explanation style">
+              {resp.length ? resp.map((r) => <i key={r.style} style={{ width: `${(r.trials / totalTrials) * 100}%`, background: STYLE_COLORS[r.style] }} title={r.label} />)
+                : <i style={{ width: '100%', background: '#1e293b' }} />}
+            </div>
+            {dna.learning_response.map((r) => (
+              <div key={r.style} className="lab-legend">
+                <i style={{ background: STYLE_COLORS[r.style] }} /><span className="grow">{r.label}</span>
+                <small>{r.trials ? `${r.successes}/${r.trials} next-item · lift ${r.lift >= 0 ? '+' : ''}${Math.round(r.lift * 100)}` : 'not tried'}</small>
+              </div>
+            ))}
+          </Card>
+
+          <Card title="Using ideas in new places" extra={<button className="lab-pill" onClick={() => openTool('transfer')}>Test me</button>}>
+            <div className="lab-rings">
+              {topics.map((t) => <Ring key={t.topic} value={t.transfer} color={TOPIC_RING[t.topic][0]} icon={TOPIC_RING[t.topic][1]} label={t.topic}
+                sub={t.mastery == null ? 'not started' : `mastery ${pct(t.mastery)}${t.bound ? ' · context-bound' : ''}`} />)}
+            </div>
+            <p className="lab-muted small">Right answers in settings where you did not learn the idea.</p>
+          </Card>
+
+          <Card title="Mistakes you tend to make">
+            {dna.error_tendencies.filter((t) => t.count > 0).length === 0 && <p className="lab-muted">No pattern yet.</p>}
+            {dna.error_tendencies.filter((t) => t.count > 0).slice(0, 5).map((t) => (
+              <div key={t.id} className="lab-tend">
+                <div className="row"><span className="grow">{t.label}</span><b>{t.count}</b></div>
+                <div className="lab-bar"><i style={{ width: `${Math.min(100, t.rate * 300)}%` }} /></div>
+                {t.examples[0] && <small className="lab-muted">“{t.examples[0].said}”</small>}
+              </div>
+            ))}
+            {dna.retention.fastest_fading && <p className="lab-muted small">Fades fastest: {dna.retention.fastest_fading.name} (half-life ~{dna.retention.fastest_fading.half_life_days} days)</p>}
+          </Card>
+
+          <Card title="Your learning profile">
+            <Spider axes={spiderAxes} />
+            {dna.insights.map((s, i) => <p key={i} className="lab-muted small">• {s}</p>)}
+          </Card>
+        </div>
       )}
 
-      <div className="lab-grid two">
-        <Card title="Cognitive twin" extra={<span className="lab-muted small">click a concept: “why am I struggling?”</span>} className="span2">
+      {section === 'tools' && (<>
+        <div className="lab-tools">
+          {TOOLS.map(([k, icon, t, sub]) => (
+            <button key={k} className={`lab-tool ${tool === k ? 'on' : ''}`} aria-pressed={tool === k} onClick={() => setTool(tool === k ? null : k)}>
+              <span className="lab-tool-icon" aria-hidden="true">{icon}</span><b>{t}</b><small>{sub}</small>
+            </button>
+          ))}
+        </div>
+        {!tool && <p className="lab-muted">Choose a tool to start.</p>}
+        {tool && (
+          <section className="lab-card lab-panel">
+            <header><h3>{TOOLS.find((x) => x[0] === tool)[2]}</h3><button className="lab-pill" onClick={() => setTool(null)}>Close</button></header>
+            {tool === 'debate' && <DebatePanel student={student} claims={d.claims} onDone={load} />}
+            {tool === 'working' && <WorkingPanel student={student} onDone={load} />}
+            {tool === 'experiment' && <ExperimentPanel student={student} types={d.experiment_types} initial={expInit} onDone={load} />}
+            {tool === 'transfer' && <TransferPanel student={student} concepts={transferable.length ? transferable : [{ concept_id: 'm-pct', name: 'Percentage of a quantity' }]} onDone={load} />}
+          </section>
+        )}
+      </>)}
+
+      {section === 'twin' && (
+        <Card title="Why am I stuck?" extra={<span className="lab-muted small">choose a topic to see the reason</span>}>
           <div className="lab-legend-row">{Object.entries(STATE_COLORS).map(([k, c]) => <span key={k}><i style={{ background: c }} />{k.replace('_', ' ')} ({twin.counts[k]})</span>)}</div>
           <TwinMap twin={twin} selected={sel} onSelect={askWhy} />
           {why && (
@@ -297,32 +307,36 @@ export default function Lab({ student, setPage, labFocus, clearLabFocus }) {
             </div>
           )}
           {twin.predictions.length > 0 && (<>
-            <h4>Predicted difficulties</h4>
+            <h4>Topics that may be hard next</h4>
             {twin.predictions.slice(0, 3).map((p) => <p key={p.concept_id} className="lab-muted small">• {p.name}: about {pct(p.predicted_success)} expected success, because {p.reason}.</p>)}
           </>)}
         </Card>
+      )}
 
+      {section === 'mistakes' && (
         <Card title="Explain my mistake" extra={<span className="lab-badge">private to you</span>}>
-          {d.mistakes.length === 0 && <p className="lab-muted">No misconception raised yet. When Guru notices one, its story appears here.</p>}
+          {d.mistakes.length === 0 && <p className="lab-muted">No mistake pattern yet. When Guru notices one, its story appears here.</p>}
           <div className="lab-timeline">
             {d.mistakes.slice(0, 6).map((m) => (
               <div key={m.misconception_id} className={`lab-tl stage-${m.stage.replace(/ /g, '-')}`}>
                 <div className="row"><b className="grow">{m.name}</b><span className="lab-badge">{m.stage}</span></div>
                 <small className="lab-muted">{m.concept} · {Math.round(m.days_ago)} days ago</small>
                 <p className="small"><b>You believed:</b> {m.belief}</p>
-                {m.revealed_by.said && <p className="small"><b>Revealed by:</b> <q>{m.revealed_by.said}</q>{m.revealed_by.question && <span className="lab-muted"> (to “{m.revealed_by.question.slice(0, 80)}”)</span>}</p>}
+                {m.revealed_by.said && <p className="small"><b>Noticed when you said:</b> <q>{m.revealed_by.said}</q>{m.revealed_by.question && <span className="lab-muted"> (to “{m.revealed_by.question.slice(0, 80)}”)</span>}</p>}
                 <p className="small"><b>Guru:</b> {m.challenged.how}.</p>
-                <p className="small">{m.corrected ? '✓ Corrected' : '… not corrected yet'} · {m.independent ? '✓ applies it independently' : `${m.since.correct}/${m.since.answers} right since`}</p>
+                <p className="small">{m.corrected ? '✓ Corrected' : '… not yet corrected'} · {m.independent ? '✓ you use it on your own' : `${m.since.correct}/${m.since.answers} right since`}</p>
                 <button className="lab-btn small" onClick={() => retry(m.misconception_id)}>Let's see how I solve it now</button>
               </div>
             ))}
           </div>
         </Card>
+      )}
 
-        <Card title="Languages">
+      {section === 'language' && (
+        <Card title="Language">
           <p className="lab-muted small">Switch any time: the lesson, its question and its answer stay exactly the same.</p>
           <div className="row wrap">{Object.entries(d.languages).map(([k, l]) => (
-            <button key={k} className={`pill ${lang === k ? 'on' : ''}`} disabled={langBusy} onClick={() => setLang(k, d.session?.terms || 'en')}>{l}</button>
+            <button key={k} className={`pill ${lang === k ? 'on' : ''}`} aria-pressed={lang === k} disabled={langBusy} onClick={() => setLang(k, d.session?.terms || 'en')}>{l}</button>
           ))}</div>
           <label className="lab-check"><input type="checkbox" checked={(d.session?.terms || 'en') === 'en'} onChange={(e) => setLang(lang, e.target.checked ? 'en' : 'native')} />
             keep maths terms in English</label>
@@ -331,7 +345,7 @@ export default function Lab({ student, setPage, labFocus, clearLabFocus }) {
           <h4>Glossary</h4>
           <div className="lab-gloss">{gloss.slice(0, 10).map((g) => <span key={g.en}><b>{g.en}</b> {g.native}<small> · {g.hinglish}</small></span>)}</div>
         </Card>
-      </div>
+      )}
 
       {check && <RadarCheck student={student} concept={check} onClose={(changed) => { setCheck(null); if (changed) load() }} />}
     </div>

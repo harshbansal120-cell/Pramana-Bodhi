@@ -24,7 +24,7 @@ import threading
 import time
 import uuid
 
-from .. import llm
+from .. import config, llm
 from ..db import DB
 from ..guru import contexts, curriculum, session as S, teacher as TS
 from ..guru.spoken import read
@@ -247,7 +247,8 @@ def _llm_plan(role: str, user: dict, text: str, alternatives: list[str], detecte
                       "detected_language": detected},
     }
     t0 = time.time()
-    plan = llm.ask("agent", system, json.dumps(payload, ensure_ascii=False, default=str), _schema(role), max_tokens=900)
+    plan = llm.ask("agent", system, json.dumps(payload, ensure_ascii=False, default=str), _schema(role), max_tokens=900,
+                   timeout=config.AGENT_TIMEOUT_S)                   # a spoken turn never waits 60 s; the rules answer instead
     _log.info("agent understand role=%s action=%s ms=%d", role, plan.get("action"), (time.time() - t0) * 1000)
     ids = {a.get("id") for a in (snapshot.get("screen_actions") or [])}
     if plan.get("action") == "ui_action" and plan.get("ui_action") not in ids:

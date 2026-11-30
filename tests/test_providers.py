@@ -240,9 +240,57 @@ def test_live_token_locks_model_and_redacts_errors(monkeypatch):
     tok = live.create_token("agent")
     url, headers, body = sent[0]
     assert headers["x-goog-api-key"] == "g-key" and body["uses"] == 1
-    assert body["liveConnectConstraints"]["model"] == tok["setup"]["setup"]["model"] and tok["token"] == "auth_tokens/abc"
+    # the request shape verified against the live API (v1alpha auth_tokens, bidiGenerateContentSetup, every field locked)
+    assert url.endswith("/v1alpha/auth_tokens") and "fieldMask" not in body
+    assert body["bidiGenerateContentSetup"] == tok["setup"]["setup"] and tok["token"] == "auth_tokens/abc"
+    assert ".v1alpha.GenerativeService.BidiGenerateContentConstrained" in tok["ws_url"]
     assert "g-key" not in json.dumps(tok)                         # the real key never reaches the browser
     monkeypatch.setattr(live.httpx, "post", lambda *a, **k: _Resp(500, {}, "internal: g-key leaked"))
     with pytest.raises(RuntimeError) as e:
         live.create_token("agent")
     assert "g-key" not in str(e.value)
+
+
+def test_an_overloaded_model_is_answered_by_another_for_this_call_only(monkeypatch):
+    # seen live: Gemini "503 UNAVAILABLE ... high demand" and "504 DEADLINE_EXCEEDED" on one model while another answered
+    monkeypatch.setattr(config, "AGENT", "google:busy-model")
+    monkeypatch.setattr(config, "BULK", "google:free-model")
+    monkeypatch.setattr(llm, "available", lambda role="generator": True)
+    llm._OVERRIDE.pop("agent", None)
+    seen = []
+
+    class P:
+        def __init__(self, spec): self.spec = spec
+
+        def json(self, *a, **k):
+            seen.append((self.spec, k.get("timeout", a[5] if len(a) > 5 else None)))
+            if "busy" in self.spec:
+                raise llm.LLMError("Gemini API error: 503 UNAVAILABLE. This model is currently experiencing high demand.")
+            return {"ok": True}
+    monkeypatch.setattr(llm, "_provider", P)
+    try:
+        assert llm.ask("agent", "s", "u", llm.obj(ok=llm.BOOL), timeout=15) == {"ok": True}
+        assert llm.spec_for("agent") == "google:busy-model"          # not remembered: it was only busy
+        assert seen[0][1] == 15                                     # the voice turn's short timeout reaches the provider
+    finally:
+        llm._OVERRIDE.pop("agent", None)
+        llm.LAST_ERROR.pop("agent", None)
+
+
+def test_gnani_retries_once_after_a_dropped_connection_or_429(monkeypatch):
+    # seen live: "[WinError 10054] connection forcibly closed by the remote host" and 429 bursts from Gnani
+    import httpx
+    monkeypatch.setattr(gnani.time, "sleep", lambda s: None)
+    calls = []
+
+    def flaky(url, **kw):
+        calls.append(url)
+        if len(calls) == 1:
+            raise httpx.ReadError("connection reset")
+        return _Resp(200, {"ok": True})
+    monkeypatch.setattr(gnani._client, "post", flaky)
+    assert gnani._post("https://x/stt/v3").status_code == 200 and len(calls) == 2
+    calls.clear()
+    seq = [_Resp(429, {}, "slow down"), _Resp(200, {"ok": True})]
+    monkeypatch.setattr(gnani._client, "post", lambda url, **kw: (calls.append(url), seq.pop(0))[1])
+    assert gnani._post("https://x/tts").status_code == 200 and len(calls) == 2

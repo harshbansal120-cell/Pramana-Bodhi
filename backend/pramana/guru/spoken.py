@@ -129,6 +129,9 @@ DONT_KNOW = ["i don't know", "i dont know", "no idea", "pata nahi", "nahi pata",
 
 def _tokens(text: str) -> list[str]:
     t = _nfc(text).translate(DEVANAGARI_DIGITS).replace("−", "-").replace("’", "'").replace("।", " ")
+    # A full stop after a number ends the sentence ("The answer is 25.", "3/4."); a decimal point has a digit after it
+    # ("2.5"). Gnani Prisma punctuates its transcripts, so without this "25." was not read and "3/4." was read as 3.
+    t = re.sub(r"(\d)\.(?!\d)", r"\1 ", t)
     t = re.sub(r"(\d)\s*/\s*(\d)", r"\1 / \2", t)
     t = re.sub(r"(\d),(\d{3})", r"\1\2", t)
     t = re.sub(r"(\d)\s*%", r"\1 percent", t)

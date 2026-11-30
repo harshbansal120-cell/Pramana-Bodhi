@@ -60,7 +60,7 @@ class _Anthropic:
         self.client = anthropic.Anthropic(timeout=config.LLM_TIMEOUT_S, max_retries=2)   # never hang a voice turn
         self.model = model
 
-    def json(self, system: str, user: str, schema: dict, images: list[Path], max_tokens: int) -> dict:
+    def json(self, system: str, user: str, schema: dict, images: list[Path], max_tokens: int, timeout: float | None = None) -> dict:
         content: list[dict] = []
         for path in images:
             data = base64.standard_b64encode(Path(path).read_bytes()).decode("utf-8")
@@ -73,6 +73,7 @@ class _Anthropic:
                 system=system,
                 messages=[{"role": "user", "content": content}],
                 output_config={"format": {"type": "json_schema", "schema": schema}},
+                **({"timeout": timeout} if timeout else {}),
             )
         except self._sdk.AuthenticationError as e:
             raise LLMUnavailable(f"Anthropic credentials rejected: {e}") from e
@@ -100,7 +101,7 @@ class _Google:
         self.types = types
         self.model = model
 
-    def json(self, system: str, user: str, schema: dict, images: list[Path], max_tokens: int) -> dict:
+    def json(self, system: str, user: str, schema: dict, images: list[Path], max_tokens: int, timeout: float | None = None) -> dict:
         types = self.types
         parts: list[Any] = [types.Part.from_bytes(data=Path(p).read_bytes(), mime_type="image/png") for p in images]
         parts.append(user + "\n\nReturn only JSON matching this JSON Schema:\n" + json.dumps(schema))
@@ -114,6 +115,7 @@ class _Google:
                         system_instruction=system,
                         response_mime_type="application/json",
                         max_output_tokens=max_tokens,
+                        **({"http_options": types.HttpOptions(timeout=int(timeout * 1000))} if timeout else {}),
                     ),
                 )
                 data = json.loads(resp.text)
@@ -144,11 +146,11 @@ class _Gnani:
         self.key = config.GNANI_API_KEY
         self.model = model
 
-    def _chat(self, system: str, user: str, max_tokens: int) -> str:
+    def _chat(self, system: str, user: str, max_tokens: int, timeout: float | None = None) -> str:
         r = self.httpx.post(self.URL, headers={"X-API-Key-ID": self.key, "Content-Type": "application/json"},
                             json={"model": self.model, "max_tokens": max_tokens, "reasoning_effort": "none",
                                   "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}]},
-                            timeout=30)
+                            timeout=timeout or 30)
         if r.status_code in (401, 403):
             raise LLMUnavailable(f"Gnani Evon rejected the key ({r.status_code}); Evon needs early access.")
         if r.status_code >= 400:
@@ -156,13 +158,13 @@ class _Gnani:
             raise LLMError(upstream_error("Gnani Evon", r.status_code, r.text))
         return r.json()["choices"][0]["message"]["content"] or ""
 
-    def json(self, system: str, user: str, schema: dict, images: list[Path], max_tokens: int) -> dict:
+    def json(self, system: str, user: str, schema: dict, images: list[Path], max_tokens: int, timeout: float | None = None) -> dict:
         if images:
             raise LLMError("Gnani Evon does not take images; use another provider for vision.")
         prompt = user + "\n\nReturn only one JSON object matching this JSON Schema, with no other text:\n" + json.dumps(schema)
         last: Exception | None = None
         for _ in range(2):
-            text = self._chat(system, prompt, max_tokens)
+            text = self._chat(system, prompt, max_tokens, timeout)
             try:
                 start, end = text.find("{"), text.rfind("}")
                 data = json.loads(text[start:end + 1])
@@ -202,6 +204,13 @@ def _bad_model(e: Exception) -> bool:
     m = str(e).lower()
     return any(k in m for k in ("not found", "404", "is not supported", "unknown model", "invalid model", "does not exist",
                                 "model_not_found", "not available", "permission denied", "unsupported model"))
+
+
+def _overloaded(e: Exception) -> bool:
+    """A temporary provider-side failure (capacity, deadline, rate limit) rather than a problem with the request."""
+    m = str(e).lower()
+    return any(k in m for k in ("503", "unavailable", "504", "deadline", "429", "resource_exhausted", "high demand",
+                                "overloaded", "timed out", "timeout", "rate limit"))
 
 
 def _fallbacks(role: str, spec: str) -> list[str]:
@@ -262,8 +271,12 @@ def ask(
     images: list[Path] | None = None,
     max_tokens: int = 16000,
     cache: bool = False,
+    timeout: float | None = None,
 ) -> dict:
-    """Run one structured call. With cache=True the response is stored on disk by content hash."""
+    """Run one structured call. With cache=True the response is stored on disk by content hash.
+
+    If the model id is rejected, the other configured models of the same provider are tried and the working one is
+    remembered. If the model is only temporarily overloaded (503 / 504 / 429), they are tried for this call only."""
     spec = spec_for(role)
     images = [Path(p) for p in (images or [])]
     key_path: Path | None = None
@@ -279,20 +292,23 @@ def ask(
     if not available(role):
         raise LLMUnavailable(f"No API key for the {role} model ({spec}). Add it to .env.")
     try:
-        out = _provider(spec).json(system, user, schema, images, max_tokens)
+        out = _provider(spec).json(system, user, schema, images, max_tokens, timeout)
         LAST_ERROR.pop(role, None)
     except Exception as e:
         LAST_ERROR[role] = f"{spec}: {str(e)[:200]}"
-        if not _bad_model(e):
+        bad, busy = _bad_model(e), _overloaded(e)
+        if not (bad or busy):
             raise
-        # the configured model id was rejected: try the other configured models of the same provider, and remember
         for alt in _fallbacks(role, spec):
             try:
-                out = _provider(alt).json(system, user, schema, images, max_tokens)
+                out = _provider(alt).json(system, user, schema, images, max_tokens, timeout)
             except Exception:
                 continue
-            _OVERRIDE[role] = alt
-            LAST_ERROR[role] = f"{spec} was rejected; now using {alt}"
+            if bad:                                # the id itself is wrong: remember the working model
+                _OVERRIDE[role] = alt
+                LAST_ERROR[role] = f"{spec} was rejected; now using {alt}"
+            else:                                  # only busy right now: use the alternative for this call only
+                LAST_ERROR[role] = f"{spec} was overloaded; answered by {alt}"
             break
         else:
             raise

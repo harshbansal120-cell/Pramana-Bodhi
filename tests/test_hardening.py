@@ -121,3 +121,14 @@ def test_fractions_are_not_reversed_and_percent_is_marked():
 def test_fifteen_fifty_stay_flagged_as_confusable():
     from pramana.guru.spoken import confusable
     assert Fraction(50) in confusable(read("पंद्रह").answer)
+
+
+# ---- found with live Gnani Prisma: transcripts end with a full stop --------------------------------------------------
+
+@pytest.mark.parametrize("heard,value", [
+    ("The answer is 25.", 25), ("25.", 25), ("3/4.", Fraction(3, 4)), ("x = 7.", 7), ("It is 2.5.", Fraction(5, 2)),
+    ("0.75.", Fraction(3, 4)), ("एक सौ बीस।", 120), ("साढ़े तीन सौ।", 350), ("3 by 4 plus 1 by 8.", Fraction(1, 8)),
+])
+def test_punctuated_transcripts_are_read_correctly(heard, value):
+    # exact shapes Gnani returned in the live test ("एक सौ बीस।" / "120", "3 by 4 plus 1 by 8."); "3/4." used to read as 3
+    assert read(heard).answer == value

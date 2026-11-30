@@ -16,9 +16,11 @@ the chosen language, so terminology is still preserved.
 """
 from __future__ import annotations
 
+import logging
+
 import re
 
-from .. import llm
+from .. import config, llm
 
 LANGS = {"en": "English", "hinglish": "Hinglish", "hi": "Hindi", "ta": "Tamil", "bn": "Bengali", "mr": "Marathi", "te": "Telugu",
          "kn": "Kannada", "ml": "Malayalam", "gu": "Gujarati", "pa": "Punjabi", "or": "Odia"}
@@ -84,23 +86,30 @@ def term_lock(src: str, out: str) -> bool:
     return all(en in low for en in terms_in(src) if en in src.lower())
 
 
-def translate(text: str, lang: str, terms: str = "en") -> dict:
-    """Render `text` in `lang`. Returns {text, translated, reason}. Falls back to the source text."""
+def translate(text: str, lang: str, terms: str = "en", role: str = "agent", timeout: float | None = None) -> dict:
+    """Render `text` in `lang`. Returns {text, translated, reason}. Falls back to the source text.
+
+    Translations are short spoken replies inside a live conversation, so they use the fast voice-brain model and the
+    same short timeout as understanding (seen live: the heavier "bulk" model, when overloaded, held a turn for 63 s)."""
+    timeout = config.AGENT_TIMEOUT_S if timeout is None else timeout
     if lang in ("en", "hinglish") or not text.strip():
         return {"text": text, "translated": False, "reason": "source language"}
-    if not llm.available("bulk"):
+    if not llm.available(role):
         return {"text": text, "translated": False, "reason": "no translation model configured; glossary shown instead"}
     keep = [en for en in terms_in(text) if en in text.lower()] if terms == "en" else []
     try:
-        out = llm.ask("bulk",
+        out = llm.ask(role,
                       "You translate a maths teacher's spoken message for Indian school children. Keep every number, fraction and "
                       "symbol exactly as written. Do not add or remove steps. "
                       + (f"Keep these mathematical terms in English, in Latin script: {', '.join(keep)}." if keep else
                          "Use the standard school textbook terms of the target language."),
-                      f"Target language: {LANGS[lang]}\n\nMessage:\n{text}", llm.obj(text=llm.STR), max_tokens=900, cache=True)["text"]
+                      f"Target language: {LANGS[lang]}\n\nMessage:\n{text}", llm.obj(text=llm.STR), max_tokens=900, cache=True,
+                      timeout=timeout)["text"]
     except Exception as e:                       # network or provider failure: never lose the lesson over a translation
+        logging.getLogger("pramana.lingua").warning("translation to %s failed (%s); showing the original", lang, str(e)[:160])
         return {"text": text, "translated": False, "reason": f"translation failed: {e}"}
     if not number_lock(text, out):
+        logging.getLogger("pramana.lingua").warning("translation to %s changed a number; rejected", lang)
         return {"text": text, "translated": False, "reason": "translation changed a number, so it was rejected"}
     if keep and not term_lock(text, out):
         return {"text": text, "translated": False, "reason": "translation dropped an English term, so it was rejected"}

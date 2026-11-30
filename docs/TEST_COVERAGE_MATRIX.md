@@ -18,10 +18,10 @@ Coverage is reported by workflow, not by code percentage.
 **Test types:**
 - **E2E (HTTP)**: an end-to-end run against a live uvicorn server with access rules enforced. The script lives in the audit scratchpad and its results are recorded in FINAL_ENGINEERING_REPORT §4. It is not part of `pytest`.
 - **Browser E2E**: none exist (no Playwright or Selenium setup). Every "E2E" below is HTTP-level only.
-- **Live provider tests** (`tests/live`): they exist but were **not run**, because there are no credentials on this machine.
+- **Live provider tests** (`tests/live`): **7/7 passed on 2026-11-30** with real Gemini and Gnani keys. Anthropic and Gnani Evon were verified manually by the project owner; they were not run by the audit.
 
 How to run:
-- Backend: `python -m pytest tests -q`, currently 364 passed and 7 live tests skipped.
+- Backend: `python -m pytest tests -q`, currently 375 passed and 7 live tests skipped.
 - Frontend: `cd frontend && npm test`, 15 passed.
 - Live providers: `PRAMANA_LIVE_TESTS=1 python -m pytest tests/live -rs`.
 
@@ -78,12 +78,12 @@ How to run:
 | Access rules (sessions, roles, ownership) | test_auth (17) | Enforced path. Functional tests run with `PRAMANA_AUTH=off` |
 | SPA path traversal | test_hardening (7 paths) | Also verified against a live uvicorn server |
 | Test isolation from the developer DB | test_hardening | |
-| Gemini adapter | test_providers (mocked SDK) | Request shape, JSON retry, timeouts, SDK errors. **Live: not run** |
+| Gemini adapter | test_providers (mocked SDK) + tests/live | Request shape, JSON retry, timeouts, SDK errors, overload fallback. **Live: passed** (all 4 roles) |
 | Anthropic adapter | test_providers (mocked SDK) | Structured output, refusal, truncation, timeout. **Live: not run** |
 | Gnani Evon | test_providers (mocked HTTP) | Prose-wrapped JSON, 401, 429, 500 (body redacted). **Live: not run** |
 | Model fallback, bad plans, invented ids | test_multilingual, test_providers | Invalid action, non-dict, LLM error → rules; invented student not reported |
-| Gnani Prisma / Timbre | test_providers (mocked HTTP) | Dual pass, a failed pass, redaction, cache. **Live: not run** (tests/live has a TTS → STT round trip) |
-| Gemini Live token | test_providers, test_live, test_auth | Model lock, key never returned, rate-limited. **Live: not run** |
+| Gnani Prisma / Timbre | test_providers (mocked HTTP) + tests/live | Dual pass, a failed pass, redaction, cache, retry. **Live: passed** (Hindi and English round trips) |
+| Gemini Live token + session | test_providers, test_live, test_auth + tests/live | Full setup locked, key never returned, rate-limited. **Live: passed**, including a real WebSocket session with the respond tool |
 | Voice controller (echo, barge-in, voice clicks) | frontend voiceControl.test.js (11) | jsdom; no real microphone |
 | API client (session header, 401 re-sign-in) | frontend api.test.js (4) | |
 | Provider selection (Gnani → Live → browser) | test_live | Runtime switching in the browser is **not** automatically tested |
@@ -92,5 +92,5 @@ How to run:
 
 - **No browser end-to-end tests.** UI flows such as the Classroom upload form, Practice auto-start and the dock language picker were checked by build and code review only.
 - **Real microphone and speaker behaviour** (barge-in timing, echo gate thresholds, Gemini Live VAD) needs manual testing on a device.
-- **Live provider tests** need keys (decision D3).
-- **Docker**: the compose file exists, but the build is unverified because Docker Desktop was not running.
+- **Anthropic, Gnani Evon, Gnani streaming, real-device voice and Twilio**: verified manually by the project owner (2026-11-30). They are not automated; `tests/live` covers Anthropic and Evon when their keys are set.
+- **Docker is verified**: build, health, restart persistence, no-`.env` start, and clean shutdown (FINAL_ENGINEERING_REPORT §7).

@@ -15,6 +15,7 @@ RENDERS = DATA / "renders"  # slide and page images
 CACHE = DATA / "cache"      # LLM response cache (keeps ingestion reproducible)
 MODEL_CACHE = Path(os.getenv("PRAMANA_MODEL_CACHE", CACHE / "models"))   # downloaded embedding model (shareable across data folders)
 LLM_TIMEOUT_S = float(os.getenv("PRAMANA_LLM_TIMEOUT", "60"))   # cap on one model call (Anthropic / Gemini SDKs)
+AGENT_TIMEOUT_S = float(os.getenv("PRAMANA_AGENT_TIMEOUT", "15"))   # a spoken turn never waits longer; then the rules answer
 DB_PATH = DATA / "pramana.sqlite"
 MANIFEST = ROOT / "course.yaml"
 

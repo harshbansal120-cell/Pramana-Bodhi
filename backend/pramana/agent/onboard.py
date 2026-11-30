@@ -15,7 +15,7 @@ import logging
 import re
 import time
 
-from .. import llm
+from .. import config, llm
 from ..db import DB
 from ..voice.verbalize import verbalize
 from . import i18n, lang as LANG, tools, users
@@ -102,7 +102,8 @@ whether the latest utterance is a yes, a no, or neither, in any language. Use nu
 def llm_parse(text: str, known: dict) -> dict:
     out = llm.ask("agent", SYSTEM, json.dumps({"understood_so_far": known, "utterance": text}, ensure_ascii=False),
                   llm.obj(role=llm.nullable(llm.enum("student", "teacher", "parent")), name=llm.NSTR, child=llm.NSTR,
-                          language=llm.enum(*LANG.ALL), answer=llm.enum("yes", "no", "neither")), max_tokens=300)
+                          language=llm.enum(*LANG.ALL), answer=llm.enum("yes", "no", "neither")), max_tokens=300,
+                  timeout=config.AGENT_TIMEOUT_S)
     out["name"] = _clean_name(out.get("name"))
     out["child"] = _clean_name(out.get("child"))
     return out

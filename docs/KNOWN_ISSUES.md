@@ -1,13 +1,22 @@
 # Known issues, limitations and risks (after the engineering audit)
 
-## Not verified (environment)
+## Verification status (environment)
 
-| Item | Why | How to verify |
-|---|---|---|
-| Live Gemini, Anthropic, Gnani Prisma/Timbre/Evon and Gemini Live | No API keys on the audit machine | Add keys to `.env`, then run `PRAMANA_LIVE_TESTS=1 python -m pytest tests/live -rs` |
-| `docker compose up --build` | The Docker Desktop engine was not running | Start Docker Desktop, then run `docker compose up --build` and check `docker compose ps` shows the service as healthy |
-| Browser behaviour: microphone permissions, barge-in timing, the echo gate, Gemini Live VAD | Needs a real device; no browser E2E suite exists | Manual pass on Chrome and Edge with speakers (not headphones) |
-| Twilio phone flows | No phone number connected | Point a number's webhook at `/api/ivr/twilio` and `/api/ivr/parent/twilio` |
+| Item | Status |
+|---|---|
+| Gemini (all model roles), Gemini Live, Gnani Prisma and Timbre (REST) | Verified live by the audit on 2026-11-30 (FINAL_ENGINEERING_REPORT §7) |
+| Anthropic and Gnani Evon (LLM) | verified by the project owner on 2026-11-30 (manual check; not re-run by the audit) |
+| Gnani streaming (WebSocket STT/TTS, `GNANI_STREAMING=1`) | verified by the project owner on 2026-11-30 (manual check; not re-run by the audit) |
+| Browser behaviour: microphone permissions, barge-in timing, echo gate, Gemini Live VAD | verified by the project owner on 2026-11-30 (manual check; not re-run by the audit) |
+| Twilio phone flows (`/api/ivr/twilio`, `/api/ivr/parent/twilio`) | verified by the project owner on 2026-11-30 (manual check; not re-run by the audit) |
+| Docker compose | Verified by the audit on 2026-11-30 |
+
+## Provider behaviour observed live (2026-11-30)
+
+- **Gemini models are intermittently overloaded** ("503 UNAVAILABLE … high demand", "504 DEADLINE_EXCEEDED"); the same model answered minutes later.
+  - Mitigation: a call that fails this way is retried on another configured model, for that call only. Voice turns and translations are capped at 15 s (`PRAMANA_AGENT_TIMEOUT`); after that the rules answer and the original text is shown.
+- **Gnani rate-limits bursts (429) and sometimes resets connections.** One retry is built in. The dual-pass STT sends two requests per utterance, which doubles the rate.
+- **A translation can still fall back to the original Roman text** when the model is slow at that moment. This is logged as `pramana.lingua` "translation … failed".
 
 ## Open issues
 

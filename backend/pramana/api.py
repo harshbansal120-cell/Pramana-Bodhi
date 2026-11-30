@@ -117,8 +117,10 @@ def _llm_guard(fn, *args, **kwargs):
 
 @app.get("/api/status")
 def status():
+    from .keys import summary as key_summary
+
     return {"models": {r: {"spec": llm.spec_for(r), "ready": llm.available(r)} for r in ("generator", "verifier", "bulk")},
-            "kb": kb_stats(db), "coverage_threshold": config.COVERAGE_THRESHOLD}
+            "kb": kb_stats(db), "coverage_threshold": config.COVERAGE_THRESHOLD, "keys": key_summary()}
 
 
 @app.get("/api/sources")

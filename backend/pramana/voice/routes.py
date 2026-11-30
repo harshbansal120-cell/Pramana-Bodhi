@@ -16,6 +16,7 @@ from . import gnani, live, persona, stream
 from .verbalize import verbalize
 from .. import auth
 from ..uploads import LIMITS, read_limited
+from ..keys import missing as _missing
 
 router = APIRouter(prefix="/api/voice", tags=["voice"])
 log = logging.getLogger("pramana.voice")
@@ -135,7 +136,8 @@ def tts_stream(body: TTSIn, request: Request):
     """Timbre over WebSocket: raw 16-bit PCM at 24 kHz, streamed as it is synthesised (first audio much sooner).
     Teacher voice clones use the REST endpoint; the client falls back to /tts on any error here."""
     if not (gnani.available() and config.GNANI_STREAMING):
-        raise HTTPException(503, "Gnani streaming is not configured")
+        raise HTTPException(503, _missing("Gnani streaming voice", "GNANI_API_KEY") if not gnani.available()
+                            else "Gnani streaming is switched off (set GNANI_STREAMING=1).")
     vp = persona.voice_params(db, body.persona_id)
     if vp.get("speaker_embedding"):
         raise HTTPException(409, "cloned voices use /api/voice/tts")
@@ -171,7 +173,7 @@ async def stt_stream(ws: WebSocket, role: str = "student", user_id: str = "", la
         await ws.close(code=4401)
         return
     if not gnani.available():
-        await ws.send_text(json.dumps({"type": "error", "message": "Gnani is not configured"}))
+        await ws.send_text(json.dumps({"type": "error", "message": _missing("Gnani streaming voice", "GNANI_API_KEY")}))
         await ws.close()
         return
     from websockets.asyncio.client import connect
@@ -266,7 +268,7 @@ def live_token(body: LiveTokenIn, request: Request):
         who = f"{s['role']}:{s['user_id']}" if s else f"ip:{request.client.host if request.client else '?'}"
         auth.rate_limit(f"live:{who}", 30 if s else 10, 3600)
     if not live.available():
-        raise HTTPException(503, "Gemini Live needs GEMINI_API_KEY.")
+        raise HTTPException(503, _missing("Gemini Live", "GEMINI_API_KEY"))
     try:
         return live.create_token(body.purpose)
     except Exception as e:

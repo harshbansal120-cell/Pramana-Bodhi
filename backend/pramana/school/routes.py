@@ -15,6 +15,7 @@ from ..db import get_db
 from . import assign, insight, store
 from ..uploads import CONTENT, LIMITS, VIDEO, read_limited, safe_suffix
 from .. import auth
+from ..keys import missing as _missing
 
 router = APIRouter(prefix="/api/school", tags=["school"])
 db = get_db()
@@ -253,7 +254,8 @@ def explain_passage(content_id: int, body: ExplainIn, request: Request):
     st = db.one("SELECT language FROM students WHERE id=?", (body.student_id,)) or {}
     lang = "Hinglish (Hindi in Roman script)" if st.get("language") in ("hi", "hinglish") else "simple English"
     if not llm.available("generator"):
-        return {"say": body.text, "grounded": True, "note": "Reading the passage aloud (an explanation needs a model key)."}
+        return {"say": body.text, "grounded": True, "no_key": True,
+                "note": _missing("Explaining this material", "GEMINI_API_KEY (or ANTHROPIC_API_KEY)") + " The passage is read aloud instead."}
     out = llm.ask("generator", "You are a patient school teacher. Explain ONLY using the passage given, which comes from the teacher's "
                   "own material. If the passage does not contain the answer, say so. Keep it short and spoken-friendly.",
                   json.dumps({"material": c["title"], "passage": body.text[:4000], "student_request": body.question,

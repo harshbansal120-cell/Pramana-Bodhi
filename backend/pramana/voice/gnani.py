@@ -86,9 +86,12 @@ def available() -> bool:
     return bool(config.GNANI_API_KEY)
 
 
+from ..keys import missing as _missing  # noqa: E402
+
+
 def _headers() -> dict:
     if not available():
-        raise GnaniUnavailable("Set GNANI_API_KEY in .env to use Gnani speech.")
+        raise GnaniUnavailable(_missing("Gnani speech (recognition, voices and voice cloning)", "GNANI_API_KEY"))
     return {"X-API-Key-ID": config.GNANI_API_KEY}
 
 

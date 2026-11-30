@@ -75,7 +75,7 @@ def brain_health(refresh: bool = False):
         return _HEALTH["result"]
     t0 = _t.time()
     if not llm.available("agent"):
-        res = {"ai": False, "spec": llm.spec_for("agent"), "reason": "no AI key configured: using basic rules"}
+        res = {"ai": False, "spec": llm.spec_for("agent"), "reason": "No API key configured: using basic rules (set GEMINI_API_KEY or ANTHROPIC_API_KEY in .env to understand any phrasing)"}
     else:
         try:
             llm.ask("agent", "Reply with JSON only.", "Say ok.", llm.obj(ok=llm.BOOL), max_tokens=20)

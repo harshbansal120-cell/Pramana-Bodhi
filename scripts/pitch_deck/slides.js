@@ -127,7 +127,7 @@ const SLIDES = [
         '**Conversation history** (what was said) ≠ **evidence** (scored attempts) ≠ **learner model** (mastery, posteriors) ≠ **classroom records** (attendance, homework).',
         'Model-generated text never writes a number: replies whose numbers do not match the data are rejected (`numbers_locked`).',
         'Teachers get estimates labelled as estimates (“please review”); parents get no diagnostic jargon.'] },
-      { title: 'Benchmark', tag: 'Synthetic', text: '206 simulated students, 22-turn lessons: Guru precision **1.00**, recall 0.93, false labels **0%** (clean and noisy speech) vs a naive one-shot grader at 0.88 precision and 7.5% / 20% false labels. Spoken-answer reading 34/34. Synthetic learners, not classroom outcomes.' },
+      { title: 'Benchmark', tag: 'Synthetic', text: '206 simulated students, 22-turn lessons: Guru precision **1.00**, recall 0.91, false labels **0%** (clean and noisy speech) vs a naive one-shot grader at 0.875 precision and 5% / 25% false labels. Spoken-answer reading 34/34. Synthetic learners, not classroom outcomes.' },
     ],
     sources: 'backend/pramana/guru/misconceptions.py, diagnosis.py, problems.py, dna.py, memory.py, radar.py; learner.py; grounding.py; eval/guru_benchmark.py → eval/results/guru_benchmark.json.' },
 
@@ -263,7 +263,7 @@ const SLIDES = [
     left: [
       { bullets: [
         '**Engineering:** 378 backend tests pass (7 skip without live keys); 53 frontend tests; a headless smoke test runs the full demo at 360/768/1366 px with 0 backend calls.',
-        '**Synthetic diagnosis benchmark:** 206 simulated students; precision 1.00, recall 0.93, 0% false labels (see slide 8).',
+        '**Synthetic diagnosis benchmark:** 206 simulated students; precision 1.00, recall 0.91, 0% false labels (see slide 8).',
         '**Spoken answers:** 34/34 utterances read correctly (English, Hinglish, Devanagari, code-mixed).',
         '**Retrieval:** 58 questions, hybrid hit@3 0.845, hit@8 1.00, MRR 0.757 (no LLM).',
         '**Live providers:** Gemini, Gemini Live, Gnani REST verified in our audit; Anthropic, Gnani Evon, streaming, Twilio verified manually by the team.'] },

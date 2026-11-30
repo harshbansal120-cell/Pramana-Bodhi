@@ -1,0 +1,16 @@
+# Keep the build context small and platform-neutral. Most importantly: the host's node_modules (built for
+# Windows/macOS) must never replace the Linux ones that `npm ci` installs inside the image.
+**/node_modules
+frontend/dist
+.git
+.github
+.venv
+**/__pycache__
+**/*.pyc
+.pytest_cache
+data
+data.zip
+.env
+.claude
+*.pptx
+*.pdf

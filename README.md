@@ -26,7 +26,7 @@
 | **Parents** | A plain-language weekly picture in their language, activities to do at home without a device, and messages to the teacher by voice. Every outward action is read back first and sent only after a spoken "haan". |
 
 **What makes it different:**
-1. **Diagnosis, not just grading.** 21 misconceptions are written as executable "buggy rules". A matching answer is only a hypothesis until a discriminating follow-up question confirms it. In a benchmark of 206 simulated students: precision 1.00 and 0 false labels, against 0.88 precision and up to 20% false labels for a naive grader. These are synthetic results; see [Evidence](#testing-and-evidence).
+1. **Diagnosis, not just grading.** 21 misconceptions are written as executable "buggy rules". A matching answer is only a hypothesis until a discriminating follow-up question confirms it. In a benchmark of 206 simulated students: precision 1.00 and 0 false labels, against 0.875 precision and up to 25% false labels for a naive grader. These are synthetic results; see [Evidence](#testing-and-evidence).
 2. **Voice is the main way to use it, and works across the app.** Gnani Prisma STT (with code-mixing) and Timbre TTS, Gemini Live as an automatic fallback, then browser speech. You can interrupt Guru by speaking, it repeats or simplifies on request, numbers are spoken naturally, and teachers can give Guru their own cloned voice.
 3. **One shared evidence store.** The student, teacher and parent screens read the same learner model, so the numbers agree everywhere.
 4. **Built for low-resource settings.** Shared-tablet mode, classroom (projector) mode, offline lesson packs with later sync, and a basic-phone (IVR) mode over Twilio.
@@ -252,6 +252,8 @@ cp .env.example .env          # optional: add GNANI_API_KEY, GEMINI_API_KEY
 docker compose up --build     # → http://localhost:10000
 ```
 
+- **Open http://localhost:10000** (the first log line says so). The landing page offers **Explore the interactive demo** (a guided tour that needs no keys and no sign-in, and never calls the server) alongside normal sign-in.
+- **Without keys, normal mode still works.** It runs on built-in rules and the browser's voice. A notice lists the missing keys, and every feature that needs one says *"No API key configured: … needs GEMINI_API_KEY / GNANI_API_KEY in .env"*. The list is also returned by `/api/status` under `keys`; key values are never shown.
 - Data persists in the `pramana-data` volume; `docker compose down -v` deletes it.
 - The health check is `/api/status`.
 
@@ -320,10 +322,10 @@ cd backend && python -m pramana.cli serve            # → http://127.0.0.1:8000
 
 | Check | Result (30 Nov 2026) | Run |
 |---|---|---|
-| Backend tests | **378 passed**, 7 skipped (live-provider tests skip without keys) | `python -m pytest -q` |
+| Backend tests | **385 passed**, 7 skipped (live-provider tests skip without keys) | `python -m pytest -q` |
 | Frontend tests | **53 passed** (API client, navigation, accessibility helpers, voice control, Demo Mode) | `cd frontend && npm test` |
 | Demo smoke test (no backend, headless Chrome, 360/768/1366 px) | **PASS**: 18/18 steps, 0 `/api` requests, 0 console errors | `python scripts/demo_smoke.py` |
-| Diagnosis benchmark: 206 simulated students, synthetic | Guru precision **1.00**, recall 0.93, F1 0.96, false labels 0% (clean and noisy). Naive grader: precision 0.88, false labels 7.5% / 20%. | `python eval/guru_benchmark.py` |
+| Diagnosis benchmark: 206 simulated students, synthetic | Guru precision **1.00**, recall 0.91, F1 0.95, false labels 0% (clean and noisy). Naive grader: precision 0.875, recall 1.00, false labels 5% / 25%. | `python eval/guru_benchmark.py` |
 | Spoken-answer reading (34 utterances: EN, Hinglish, Devanagari, code-mixed) | 34/34 | same |
 | Retrieval (58 questions, 996 units, no LLM) | Hybrid hit@3 0.845, hit@8 1.00, MRR 0.757 | `python eval/run_retrieval_eval.py` |
 | Live providers | Gemini, Gemini Live and Gnani REST were verified live in the audit. Anthropic, Gnani Evon, streaming and Twilio were verified manually by the project owner. | [docs/KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md) |

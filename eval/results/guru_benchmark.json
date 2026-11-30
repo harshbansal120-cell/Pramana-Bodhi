@@ -311,27 +311,27 @@
   },
   "guru": {
    "precision": 1.0,
-   "recall": 0.929,
-   "f1": 0.963,
+   "recall": 0.913,
+   "f1": 0.954,
    "false_positives": 0,
-   "true_positives": 117,
-   "missed": 9,
+   "true_positives": 115,
+   "missed": 11,
    "false_diagnosis_rate_clean": 0.0,
    "false_diagnosis_rate_noisy": 0.0
   },
   "naive": {
-   "precision": 0.883,
-   "recall": 0.96,
-   "f1": 0.92,
-   "false_positives": 16,
-   "true_positives": 121,
-   "missed": 5,
-   "false_diagnosis_rate_clean": 0.075,
-   "false_diagnosis_rate_noisy": 0.2
+   "precision": 0.875,
+   "recall": 1.0,
+   "f1": 0.933,
+   "false_positives": 18,
+   "true_positives": 126,
+   "missed": 0,
+   "false_diagnosis_rate_clean": 0.05,
+   "false_diagnosis_rate_noisy": 0.25
   },
   "probe_before_confirm": 1.0,
   "median_turns_to_confirm": 3,
-  "speech_confirmations_asked": 36,
+  "speech_confirmations_asked": 41,
   "by_misconception": {
    "add-across": {
     "name": "Adds numerators and adds denominators",
@@ -347,16 +347,16 @@
     "concept": "m-frac-add",
     "n": 6,
     "guru_recall": 0.833,
-    "naive_recall": 0.833,
+    "naive_recall": 1.0,
     "guru_wrong_labels": 0,
-    "naive_wrong_labels": 0
+    "naive_wrong_labels": 1
    },
    "add-den-multiply-only": {
     "name": "Finds the common denominator but does not scale the numerators",
     "concept": "m-frac-add",
     "n": 6,
-    "guru_recall": 0.667,
-    "naive_recall": 0.667,
+    "guru_recall": 0.833,
+    "naive_recall": 1.0,
     "guru_wrong_labels": 0,
     "naive_wrong_labels": 0
    },
@@ -373,7 +373,7 @@
     "name": "Multiplies numerators but keeps the denominator, as in addition",
     "concept": "m-frac-mul",
     "n": 6,
-    "guru_recall": 1.0,
+    "guru_recall": 0.833,
     "naive_recall": 1.0,
     "guru_wrong_labels": 0,
     "naive_wrong_labels": 1
@@ -382,7 +382,7 @@
     "name": "Multiplies straight across instead of dividing",
     "concept": "m-frac-div",
     "n": 6,
-    "guru_recall": 1.0,
+    "guru_recall": 0.833,
     "naive_recall": 1.0,
     "guru_wrong_labels": 0,
     "naive_wrong_labels": 0
@@ -400,7 +400,7 @@
     "name": "Divides the percentage by the quantity",
     "concept": "m-pct",
     "n": 6,
-    "guru_recall": 1.0,
+    "guru_recall": 0.833,
     "naive_recall": 1.0,
     "guru_wrong_labels": 0,
     "naive_wrong_labels": 0
@@ -409,8 +409,8 @@
     "name": "Treats the percentage as the amount itself",
     "concept": "m-pct",
     "n": 6,
-    "guru_recall": 0.667,
-    "naive_recall": 0.833,
+    "guru_recall": 1.0,
+    "naive_recall": 1.0,
     "guru_wrong_labels": 0,
     "naive_wrong_labels": 0
    },
@@ -418,7 +418,7 @@
     "name": "Multiplies but forgets to divide by 100",
     "concept": "m-pct",
     "n": 6,
-    "guru_recall": 1.0,
+    "guru_recall": 0.833,
     "naive_recall": 1.0,
     "guru_wrong_labels": 0,
     "naive_wrong_labels": 0
@@ -436,7 +436,7 @@
     "name": "Calculates profit percent on the selling price",
     "concept": "m-pct-change",
     "n": 6,
-    "guru_recall": 0.833,
+    "guru_recall": 0.667,
     "naive_recall": 1.0,
     "guru_wrong_labels": 0,
     "naive_wrong_labels": 0
@@ -448,7 +448,7 @@
     "guru_recall": 0.833,
     "naive_recall": 1.0,
     "guru_wrong_labels": 0,
-    "naive_wrong_labels": 2
+    "naive_wrong_labels": 0
    },
    "eq-no-sign-change": {
     "name": "Moves a term across the equals sign without changing its sign",
@@ -466,22 +466,22 @@
     "guru_recall": 1.0,
     "naive_recall": 1.0,
     "guru_wrong_labels": 0,
-    "naive_wrong_labels": 0
+    "naive_wrong_labels": 1
    },
    "eq-divide-wrong-way": {
     "name": "Divides the coefficient by the constant",
     "concept": "m-lin-eq",
     "n": 6,
     "guru_recall": 0.833,
-    "naive_recall": 0.833,
+    "naive_recall": 1.0,
     "guru_wrong_labels": 0,
-    "naive_wrong_labels": 1
+    "naive_wrong_labels": 2
    },
    "eq-stop-early": {
     "name": "Stops after removing the constant and forgets to divide",
     "concept": "m-lin-eq",
     "n": 6,
-    "guru_recall": 0.833,
+    "guru_recall": 1.0,
     "naive_recall": 1.0,
     "guru_wrong_labels": 0,
     "naive_wrong_labels": 0
@@ -499,10 +499,10 @@
     "name": "Divides the total without removing the extra amount",
     "concept": "m-word",
     "n": 6,
-    "guru_recall": 1.0,
+    "guru_recall": 0.833,
     "naive_recall": 1.0,
     "guru_wrong_labels": 0,
-    "naive_wrong_labels": 1
+    "naive_wrong_labels": 0
    },
    "equiv-add": {
     "name": "Adds the same number to top and bottom to make an equivalent fraction",
@@ -607,7 +607,7 @@
      "add-across"
     ],
     "probes_ok": true,
-    "speech_checks": 1,
+    "speech_checks": 0,
     "turn_confirm": 3,
     "turns": 23,
     "naive_turn": 1
@@ -695,7 +695,7 @@
      "add-keep-den"
     ],
     "probes_ok": true,
-    "speech_checks": 1,
+    "speech_checks": 0,
     "turn_confirm": 5,
     "turns": 23,
     "naive_turn": 2
@@ -736,10 +736,11 @@
      "add-keep-den"
     ],
     "naive": [
-     "add-keep-den"
+     "add-keep-den",
+     "eq-no-sign-change"
     ],
     "probes_ok": true,
-    "speech_checks": 1,
+    "speech_checks": 0,
     "turn_confirm": 5,
     "turns": 23,
     "naive_turn": 2
@@ -755,12 +756,14 @@
     "profile": "one misconception",
     "id": "sim010",
     "guru": [],
-    "naive": [],
+    "naive": [
+     "add-keep-den"
+    ],
     "probes_ok": true,
     "speech_checks": 0,
     "turn_confirm": null,
-    "turns": 22,
-    "naive_turn": null
+    "turns": 23,
+    "naive_turn": 5
    },
    {
     "bugs": [
@@ -794,13 +797,17 @@
     "style": "digits",
     "profile": "one misconception",
     "id": "sim012",
-    "guru": [],
-    "naive": [],
+    "guru": [
+     "add-den-multiply-only"
+    ],
+    "naive": [
+     "add-den-multiply-only"
+    ],
     "probes_ok": true,
     "speech_checks": 0,
-    "turn_confirm": null,
-    "turns": 22,
-    "naive_turn": null
+    "turn_confirm": 10,
+    "turns": 23,
+    "naive_turn": 3
    },
    {
     "bugs": [
@@ -834,13 +841,17 @@
     "style": "digits",
     "profile": "one misconception",
     "id": "sim014",
-    "guru": [],
-    "naive": [],
+    "guru": [
+     "add-den-multiply-only"
+    ],
+    "naive": [
+     "add-den-multiply-only"
+    ],
     "probes_ok": true,
     "speech_checks": 0,
-    "turn_confirm": null,
+    "turn_confirm": 9,
     "turns": 23,
-    "naive_turn": null
+    "naive_turn": 5
    },
    {
     "bugs": [
@@ -852,9 +863,7 @@
     "style": "en",
     "profile": "one misconception",
     "id": "sim015",
-    "guru": [
-     "add-den-multiply-only"
-    ],
+    "guru": [],
     "naive": [
      "add-den-multiply-only"
     ],
@@ -1094,9 +1103,7 @@
     "style": "hinglish",
     "profile": "one misconception",
     "id": "sim026",
-    "guru": [
-     "mul-keep-den"
-    ],
+    "guru": [],
     "naive": [
      "mul-keep-den"
     ],
@@ -1212,7 +1219,7 @@
      "div-no-flip"
     ],
     "probes_ok": true,
-    "speech_checks": 1,
+    "speech_checks": 0,
     "turn_confirm": 4,
     "turns": 23,
     "naive_turn": 1
@@ -1227,9 +1234,7 @@
     "style": "en",
     "profile": "one misconception",
     "id": "sim032",
-    "guru": [
-     "div-no-flip"
-    ],
+    "guru": [],
     "naive": [
      "div-no-flip"
     ],
@@ -1322,7 +1327,7 @@
      "div-flip-first"
     ],
     "probes_ok": true,
-    "speech_checks": 0,
+    "speech_checks": 1,
     "turn_confirm": 5,
     "turns": 23,
     "naive_turn": 2
@@ -1557,9 +1562,7 @@
     "style": "digits",
     "profile": "one misconception",
     "id": "sim047",
-    "guru": [
-     "pct-reverse-division"
-    ],
+    "guru": [],
     "naive": [
      "pct-reverse-division"
     ],
@@ -1601,13 +1604,17 @@
     "style": "hinglish",
     "profile": "one misconception",
     "id": "sim049",
-    "guru": [],
-    "naive": [],
+    "guru": [
+     "pct-is-amount"
+    ],
+    "naive": [
+     "pct-is-amount"
+    ],
     "probes_ok": true,
     "speech_checks": 0,
-    "turn_confirm": null,
+    "turn_confirm": 8,
     "turns": 23,
-    "naive_turn": null
+    "naive_turn": 3
    },
    {
     "bugs": [
@@ -1648,7 +1655,7 @@
      "pct-is-amount"
     ],
     "probes_ok": true,
-    "speech_checks": 1,
+    "speech_checks": 0,
     "turn_confirm": 3,
     "turns": 23,
     "naive_turn": 1
@@ -1685,13 +1692,15 @@
     "style": "en",
     "profile": "one misconception",
     "id": "sim053",
-    "guru": [],
+    "guru": [
+     "pct-is-amount"
+    ],
     "naive": [
      "pct-is-amount"
     ],
     "probes_ok": true,
-    "speech_checks": 0,
-    "turn_confirm": null,
+    "speech_checks": 1,
+    "turn_confirm": 8,
     "turns": 23,
     "naive_turn": 2
    },
@@ -1705,9 +1714,7 @@
     "style": "digits",
     "profile": "one misconception",
     "id": "sim054",
-    "guru": [
-     "pct-forget-100"
-    ],
+    "guru": [],
     "naive": [
      "pct-forget-100"
     ],
@@ -1734,7 +1741,7 @@
      "pct-forget-100"
     ],
     "probes_ok": true,
-    "speech_checks": 1,
+    "speech_checks": 0,
     "turn_confirm": 3,
     "turns": 23,
     "naive_turn": 1
@@ -1998,7 +2005,7 @@
      "profit-on-sp"
     ],
     "probes_ok": true,
-    "speech_checks": 0,
+    "speech_checks": 1,
     "turn_confirm": 3,
     "turns": 23,
     "naive_turn": 1
@@ -2013,9 +2020,7 @@
     "style": "hinglish",
     "profile": "one misconception",
     "id": "sim068",
-    "guru": [
-     "profit-on-sp"
-    ],
+    "guru": [],
     "naive": [
      "profit-on-sp"
     ],
@@ -2035,9 +2040,7 @@
     "style": "en",
     "profile": "one misconception",
     "id": "sim069",
-    "guru": [
-     "profit-on-sp"
-    ],
+    "guru": [],
     "naive": [
      "profit-on-sp"
     ],
@@ -2079,14 +2082,16 @@
     "style": "en",
     "profile": "one misconception",
     "id": "sim071",
-    "guru": [],
+    "guru": [
+     "profit-on-sp"
+    ],
     "naive": [
      "profit-on-sp"
     ],
     "probes_ok": true,
-    "speech_checks": 0,
-    "turn_confirm": null,
-    "turns": 22,
+    "speech_checks": 1,
+    "turn_confirm": 8,
+    "turns": 23,
     "naive_turn": 2
    },
    {
@@ -2103,7 +2108,6 @@
      "profit-amount"
     ],
     "naive": [
-     "equiv-add",
      "profit-amount"
     ],
     "probes_ok": true,
@@ -2148,7 +2152,6 @@
      "profit-amount"
     ],
     "naive": [
-     "equiv-add",
      "profit-amount"
     ],
     "probes_ok": true,
@@ -2189,13 +2192,15 @@
     "style": "digits",
     "profile": "one misconception",
     "id": "sim076",
-    "guru": [],
+    "guru": [
+     "profit-amount"
+    ],
     "naive": [
      "profit-amount"
     ],
     "probes_ok": true,
     "speech_checks": 0,
-    "turn_confirm": null,
+    "turn_confirm": 8,
     "turns": 23,
     "naive_turn": 2
    },
@@ -2209,9 +2214,7 @@
     "style": "hinglish",
     "profile": "one misconception",
     "id": "sim077",
-    "guru": [
-     "profit-amount"
-    ],
+    "guru": [],
     "naive": [
      "profit-amount"
     ],
@@ -2370,7 +2373,7 @@
      "eq-subtract-coefficient"
     ],
     "probes_ok": true,
-    "speech_checks": 1,
+    "speech_checks": 0,
     "turn_confirm": 3,
     "turns": 23,
     "naive_turn": 1
@@ -2411,7 +2414,8 @@
      "eq-subtract-coefficient"
     ],
     "naive": [
-     "eq-subtract-coefficient"
+     "eq-subtract-coefficient",
+     "frac-part-to-rest"
     ],
     "probes_ok": true,
     "speech_checks": 0,
@@ -2517,9 +2521,7 @@
     "style": "en",
     "profile": "one misconception",
     "id": "sim091",
-    "guru": [
-     "eq-divide-wrong-way"
-    ],
+    "guru": [],
     "naive": [
      "eq-divide-wrong-way"
     ],
@@ -2544,7 +2546,8 @@
     ],
     "naive": [
      "eq-divide-wrong-way",
-     "eq-no-sign-change"
+     "eq-no-sign-change",
+     "mul-keep-den"
     ],
     "probes_ok": true,
     "speech_checks": 0,
@@ -2606,13 +2609,17 @@
     "style": "digits",
     "profile": "one misconception",
     "id": "sim095",
-    "guru": [],
-    "naive": [],
+    "guru": [
+     "eq-divide-wrong-way"
+    ],
+    "naive": [
+     "eq-divide-wrong-way"
+    ],
     "probes_ok": true,
     "speech_checks": 0,
-    "turn_confirm": null,
+    "turn_confirm": 8,
     "turns": 23,
-    "naive_turn": null
+    "naive_turn": 3
    },
    {
     "bugs": [
@@ -2690,13 +2697,15 @@
     "style": "hinglish",
     "profile": "one misconception",
     "id": "sim099",
-    "guru": [],
+    "guru": [
+     "eq-stop-early"
+    ],
     "naive": [
      "eq-stop-early"
     ],
     "probes_ok": true,
     "speech_checks": 0,
-    "turn_confirm": null,
+    "turn_confirm": 6,
     "turns": 23,
     "naive_turn": 1
    },
@@ -2739,7 +2748,7 @@
      "eq-stop-early"
     ],
     "probes_ok": true,
-    "speech_checks": 1,
+    "speech_checks": 0,
     "turn_confirm": 3,
     "turns": 23,
     "naive_turn": 1
@@ -2783,7 +2792,7 @@
      "word-no-sign-change"
     ],
     "probes_ok": true,
-    "speech_checks": 0,
+    "speech_checks": 1,
     "turn_confirm": 4,
     "turns": 23,
     "naive_turn": 1
@@ -2871,7 +2880,7 @@
      "word-no-sign-change"
     ],
     "probes_ok": true,
-    "speech_checks": 1,
+    "speech_checks": 0,
     "turn_confirm": 3,
     "turns": 23,
     "naive_turn": 1
@@ -2890,7 +2899,6 @@
      "word-ignore-extra"
     ],
     "naive": [
-     "frac-part-to-rest",
      "word-ignore-extra"
     ],
     "probes_ok": true,
@@ -2909,9 +2917,7 @@
     "style": "digits",
     "profile": "one misconception",
     "id": "sim109",
-    "guru": [
-     "word-ignore-extra"
-    ],
+    "guru": [],
     "naive": [
      "word-ignore-extra"
     ],
@@ -2960,7 +2966,7 @@
      "word-ignore-extra"
     ],
     "probes_ok": true,
-    "speech_checks": 0,
+    "speech_checks": 1,
     "turn_confirm": 3,
     "turns": 23,
     "naive_turn": 1
@@ -3070,7 +3076,7 @@
      "equiv-add"
     ],
     "probes_ok": true,
-    "speech_checks": 0,
+    "speech_checks": 1,
     "turn_confirm": 3,
     "turns": 23,
     "naive_turn": 1
@@ -3316,7 +3322,7 @@
     "guru": [],
     "naive": [],
     "probes_ok": true,
-    "speech_checks": 0,
+    "speech_checks": 1,
     "turn_confirm": null,
     "turns": 23,
     "naive_turn": null
@@ -3398,7 +3404,7 @@
     "guru": [],
     "naive": [],
     "probes_ok": true,
-    "speech_checks": 0,
+    "speech_checks": 2,
     "turn_confirm": null,
     "turns": 23,
     "naive_turn": null
@@ -3430,7 +3436,7 @@
     "guru": [],
     "naive": [],
     "probes_ok": true,
-    "speech_checks": 1,
+    "speech_checks": 0,
     "turn_confirm": null,
     "turns": 23,
     "naive_turn": null
@@ -3592,7 +3598,7 @@
     "probes_ok": true,
     "speech_checks": 0,
     "turn_confirm": null,
-    "turns": 22,
+    "turns": 23,
     "naive_turn": null
    },
    {
@@ -3608,7 +3614,7 @@
     "probes_ok": true,
     "speech_checks": 0,
     "turn_confirm": null,
-    "turns": 22,
+    "turns": 23,
     "naive_turn": null
    },
    {
@@ -3622,7 +3628,7 @@
     "guru": [],
     "naive": [],
     "probes_ok": true,
-    "speech_checks": 1,
+    "speech_checks": 0,
     "turn_confirm": null,
     "turns": 23,
     "naive_turn": null
@@ -3654,7 +3660,7 @@
     "guru": [],
     "naive": [],
     "probes_ok": true,
-    "speech_checks": 0,
+    "speech_checks": 2,
     "turn_confirm": null,
     "turns": 23,
     "naive_turn": null
@@ -3732,12 +3738,14 @@
     "profile": "no misconception",
     "id": "sim154",
     "guru": [],
-    "naive": [],
+    "naive": [
+     "equiv-add"
+    ],
     "probes_ok": true,
     "speech_checks": 0,
     "turn_confirm": null,
-    "turns": 22,
-    "naive_turn": null
+    "turns": 23,
+    "naive_turn": 17
    },
    {
     "bugs": [],
@@ -3748,14 +3756,12 @@
     "profile": "no misconception",
     "id": "sim155",
     "guru": [],
-    "naive": [
-     "word-ignore-extra"
-    ],
+    "naive": [],
     "probes_ok": true,
     "speech_checks": 0,
     "turn_confirm": null,
     "turns": 23,
-    "naive_turn": 14
+    "naive_turn": null
    },
    {
     "bugs": [],
@@ -3766,14 +3772,12 @@
     "profile": "no misconception",
     "id": "sim156",
     "guru": [],
-    "naive": [
-     "eq-subtract-coefficient"
-    ],
+    "naive": [],
     "probes_ok": true,
     "speech_checks": 0,
     "turn_confirm": null,
     "turns": 23,
-    "naive_turn": 10
+    "naive_turn": null
    },
    {
     "bugs": [],
@@ -3786,9 +3790,9 @@
     "guru": [],
     "naive": [],
     "probes_ok": true,
-    "speech_checks": 0,
+    "speech_checks": 1,
     "turn_confirm": null,
-    "turns": 22,
+    "turns": 23,
     "naive_turn": null
    },
    {
@@ -3834,7 +3838,7 @@
     "guru": [],
     "naive": [],
     "probes_ok": true,
-    "speech_checks": 1,
+    "speech_checks": 0,
     "turn_confirm": null,
     "turns": 23,
     "naive_turn": null
@@ -3868,7 +3872,7 @@
     "probes_ok": true,
     "speech_checks": 0,
     "turn_confirm": null,
-    "turns": 22,
+    "turns": 23,
     "naive_turn": null
    },
    {
@@ -3898,9 +3902,9 @@
     "guru": [],
     "naive": [],
     "probes_ok": true,
-    "speech_checks": 0,
+    "speech_checks": 1,
     "turn_confirm": null,
-    "turns": 22,
+    "turns": 23,
     "naive_turn": null
    },
    {
@@ -3935,7 +3939,7 @@
     "speech_checks": 0,
     "turn_confirm": null,
     "turns": 23,
-    "naive_turn": 8
+    "naive_turn": 13
    },
    {
     "bugs": [],
@@ -3946,12 +3950,15 @@
     "profile": "no misconception, noisy (slips + mishearing)",
     "id": "sim167",
     "guru": [],
-    "naive": [],
+    "naive": [
+     "eq-subtract-coefficient",
+     "equiv-add"
+    ],
     "probes_ok": true,
     "speech_checks": 0,
     "turn_confirm": null,
     "turns": 23,
-    "naive_turn": null
+    "naive_turn": 4
    },
    {
     "bugs": [],
@@ -3964,7 +3971,7 @@
     "guru": [],
     "naive": [],
     "probes_ok": true,
-    "speech_checks": 1,
+    "speech_checks": 3,
     "turn_confirm": null,
     "turns": 23,
     "naive_turn": null
@@ -3980,7 +3987,7 @@
     "guru": [],
     "naive": [],
     "probes_ok": true,
-    "speech_checks": 1,
+    "speech_checks": 0,
     "turn_confirm": null,
     "turns": 23,
     "naive_turn": null
@@ -3994,12 +4001,14 @@
     "profile": "no misconception, noisy (slips + mishearing)",
     "id": "sim170",
     "guru": [],
-    "naive": [],
+    "naive": [
+     "mul-keep-den"
+    ],
     "probes_ok": true,
     "speech_checks": 0,
     "turn_confirm": null,
     "turns": 23,
-    "naive_turn": null
+    "naive_turn": 12
    },
    {
     "bugs": [],
@@ -4028,9 +4037,9 @@
     "guru": [],
     "naive": [],
     "probes_ok": true,
-    "speech_checks": 0,
+    "speech_checks": 1,
     "turn_confirm": null,
-    "turns": 22,
+    "turns": 23,
     "naive_turn": null
    },
    {
@@ -4076,7 +4085,7 @@
     "guru": [],
     "naive": [],
     "probes_ok": true,
-    "speech_checks": 0,
+    "speech_checks": 3,
     "turn_confirm": null,
     "turns": 23,
     "naive_turn": null
@@ -4092,7 +4101,7 @@
     "guru": [],
     "naive": [],
     "probes_ok": true,
-    "speech_checks": 1,
+    "speech_checks": 0,
     "turn_confirm": null,
     "turns": 23,
     "naive_turn": null
@@ -4108,7 +4117,7 @@
     "guru": [],
     "naive": [],
     "probes_ok": true,
-    "speech_checks": 0,
+    "speech_checks": 1,
     "turn_confirm": null,
     "turns": 23,
     "naive_turn": null
@@ -4124,7 +4133,7 @@
     "guru": [],
     "naive": [],
     "probes_ok": true,
-    "speech_checks": 0,
+    "speech_checks": 1,
     "turn_confirm": null,
     "turns": 23,
     "naive_turn": null
@@ -4140,7 +4149,7 @@
     "guru": [],
     "naive": [],
     "probes_ok": true,
-    "speech_checks": 1,
+    "speech_checks": 0,
     "turn_confirm": null,
     "turns": 23,
     "naive_turn": null
@@ -4172,7 +4181,7 @@
     "guru": [],
     "naive": [],
     "probes_ok": true,
-    "speech_checks": 1,
+    "speech_checks": 0,
     "turn_confirm": null,
     "turns": 23,
     "naive_turn": null
@@ -4188,7 +4197,7 @@
     "guru": [],
     "naive": [],
     "probes_ok": true,
-    "speech_checks": 0,
+    "speech_checks": 1,
     "turn_confirm": null,
     "turns": 23,
     "naive_turn": null
@@ -4220,7 +4229,7 @@
     "guru": [],
     "naive": [],
     "probes_ok": true,
-    "speech_checks": 1,
+    "speech_checks": 0,
     "turn_confirm": null,
     "turns": 23,
     "naive_turn": null
@@ -4238,7 +4247,7 @@
      "mul-keep-den"
     ],
     "probes_ok": true,
-    "speech_checks": 1,
+    "speech_checks": 0,
     "turn_confirm": null,
     "turns": 23,
     "naive_turn": 1
@@ -4305,13 +4314,13 @@
     "id": "sim189",
     "guru": [],
     "naive": [
-     "frac-part-to-rest"
+     "word-no-sign-change"
     ],
     "probes_ok": true,
-    "speech_checks": 1,
+    "speech_checks": 2,
     "turn_confirm": null,
     "turns": 23,
-    "naive_turn": 15
+    "naive_turn": 8
    },
    {
     "bugs": [],
@@ -4404,7 +4413,7 @@
     "guru": [],
     "naive": [],
     "probes_ok": true,
-    "speech_checks": 1,
+    "speech_checks": 0,
     "turn_confirm": null,
     "turns": 23,
     "naive_turn": null
@@ -4420,7 +4429,7 @@
     "guru": [],
     "naive": [],
     "probes_ok": true,
-    "speech_checks": 1,
+    "speech_checks": 0,
     "turn_confirm": null,
     "turns": 23,
     "naive_turn": null
@@ -4450,12 +4459,14 @@
     "profile": "no misconception, noisy (slips + mishearing)",
     "id": "sim198",
     "guru": [],
-    "naive": [],
+    "naive": [
+     "equiv-add"
+    ],
     "probes_ok": true,
     "speech_checks": 0,
     "turn_confirm": null,
     "turns": 23,
-    "naive_turn": null
+    "naive_turn": 15
    },
    {
     "bugs": [],
@@ -4466,12 +4477,14 @@
     "profile": "no misconception, noisy (slips + mishearing)",
     "id": "sim199",
     "guru": [],
-    "naive": [],
+    "naive": [
+     "mul-keep-den"
+    ],
     "probes_ok": true,
-    "speech_checks": 2,
+    "speech_checks": 0,
     "turn_confirm": null,
     "turns": 23,
-    "naive_turn": null
+    "naive_turn": 6
    },
    {
     "bugs": [],
@@ -4484,7 +4497,7 @@
     "guru": [],
     "naive": [],
     "probes_ok": true,
-    "speech_checks": 0,
+    "speech_checks": 1,
     "turn_confirm": null,
     "turns": 23,
     "naive_turn": null
@@ -4499,13 +4512,13 @@
     "id": "sim201",
     "guru": [],
     "naive": [
-     "equiv-add"
+     "frac-part-to-rest"
     ],
     "probes_ok": true,
     "speech_checks": 0,
     "turn_confirm": null,
     "turns": 23,
-    "naive_turn": 4
+    "naive_turn": 3
    },
    {
     "bugs": [],
@@ -4516,14 +4529,12 @@
     "profile": "no misconception, noisy (slips + mishearing)",
     "id": "sim202",
     "guru": [],
-    "naive": [
-     "mul-keep-den"
-    ],
+    "naive": [],
     "probes_ok": true,
     "speech_checks": 0,
     "turn_confirm": null,
     "turns": 23,
-    "naive_turn": 11
+    "naive_turn": null
    },
    {
     "bugs": [],
@@ -4536,7 +4547,7 @@
     "guru": [],
     "naive": [],
     "probes_ok": true,
-    "speech_checks": 1,
+    "speech_checks": 2,
     "turn_confirm": null,
     "turns": 23,
     "naive_turn": null
@@ -4550,14 +4561,12 @@
     "profile": "no misconception, noisy (slips + mishearing)",
     "id": "sim204",
     "guru": [],
-    "naive": [
-     "mul-keep-den"
-    ],
+    "naive": [],
     "probes_ok": true,
     "speech_checks": 0,
     "turn_confirm": null,
     "turns": 23,
-    "naive_turn": 5
+    "naive_turn": null
    },
    {
     "bugs": [],
@@ -4570,9 +4579,9 @@
     "guru": [],
     "naive": [],
     "probes_ok": true,
-    "speech_checks": 0,
+    "speech_checks": 1,
     "turn_confirm": null,
-    "turns": 20,
+    "turns": 23,
     "naive_turn": null
    }
   ]

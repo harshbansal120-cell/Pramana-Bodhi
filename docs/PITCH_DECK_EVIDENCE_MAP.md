@@ -17,7 +17,7 @@ Each product claim in the deck, with the evidence behind it, its status and the 
 | Learning DNA, memory, forgetting radar (8) | `guru/dna.py`, `memory.py`, `radar.py` | Built | — |
 | Grounded answers with quote-lock (8) | `grounding.py`, `embed.py` | Built | English-centred retrieval |
 | Numbers locked against data (8) | `agent/brain.py: numbers_locked` | Built | — |
-| Benchmark: precision 1.00, recall 0.93, 0% false labels (8, 19) | `eval/results/guru_benchmark.json` (206 students) | Built | Labelled **synthetic** |
+| Benchmark: precision 1.00, recall 0.91, 0% false labels (8, 19) | `eval/results/guru_benchmark.json` (206 students, re-run 30 Nov 2026 on the current code) | Built | Labelled **synthetic** |
 | Spoken-answer reading 34/34 (19) | same file, `reading` | Built | Small set |
 | Retrieval hit@3 0.845, hit@8 1.00, MRR 0.757 (19) | `eval/results/retrieval.json` | Built | Probability course corpus |
 | Gnani Prisma v3.0 STT with code-mix, optional dual pass, key terms, previous-line context (6) | `voice/gnani.py: transcribe` | Built | — |

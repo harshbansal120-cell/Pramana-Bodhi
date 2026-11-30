@@ -39,9 +39,9 @@ Teacher Intelligence Studio, built on the same engine. Full blueprint: [docs/GUR
 
 | | Guru | Naive one-shot grader |
 |---|---|---|
-| Precision of diagnoses | **1.00** | 0.88 |
-| Recall | 0.93 | 0.96 |
-| Students without a misconception wrongly labelled (clean / noisy speech) | **0 % / 0 %** | 7.5 % / 20 % |
+| Precision of diagnoses | **1.00** | 0.875 |
+| Recall | 0.91 | 1.00 |
+| Students without a misconception wrongly labelled (clean / noisy speech) | **0 % / 0 %** | 5 % / 25 % |
 | Spoken-answer reading (34 utterances, EN / Hinglish / Devanagari / code-mixed) | 34/34 | – |
 
 ![Guru benchmark](eval/results/guru_benchmark.png)

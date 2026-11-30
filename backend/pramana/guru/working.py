@@ -24,6 +24,7 @@ from ..service import load_model, save_updates, today
 from . import attempts, curriculum, memory, misconceptions as M, problems as P
 from .diagnosis import Evidence, classify
 from .spoken import fmt, read
+from ..keys import missing as _missing
 
 
 class ParseError(ValueError):
@@ -268,7 +269,7 @@ def transcribe(image_path: Path) -> dict:
     from PIL import Image
 
     if not llm.available("generator"):
-        raise llm.LLMUnavailable("no vision model configured")
+        raise llm.LLMUnavailable(_missing("Checking a photo of written working", "GEMINI_API_KEY (or ANTHROPIC_API_KEY)") + " Typing the steps works without a key.")
     png = image_path.with_suffix(".norm.png")
     with Image.open(image_path) as im:
         im = im.convert("RGB")

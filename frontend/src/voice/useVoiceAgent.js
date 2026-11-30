@@ -4,6 +4,9 @@ import { createRecorder } from './recorder.js'
 import { openLive } from './geminiLive.js'
 import { openSTT, streamTTS } from './gnaniStream.js'
 import { BCP, browserText, domCommand, isEcho, naturalSpeak, shouldBargeIn } from './voiceControl.js'
+import { isDemo } from '../demo/state.js'
+import { demoAudio } from '../demo/audio.js'
+import { demoScenario, loadDemoData } from '../demo/router.js'
 
 // The voice agent, shared by every page: one conversation per signed-in user (student, teacher or parent).
 //
@@ -26,7 +29,7 @@ const sttLanguages = (code) => (!code || code === 'en' ? 'en-IN,hi-IN' : `${BCP[
 
 // Latency is reported to the server (/api/voice/metrics, shown in Evaluation) against the product targets.
 function metric(provider, kind, ms) {
-  if (!(ms >= 0) || ms > 60000) return
+  if (!(ms >= 0) || ms > 60000 || isDemo()) return
   fetch('/api/voice/metrics', { method: 'POST', headers: authHeaders({ 'Content-Type': 'application/json' }), body: JSON.stringify({ provider, kind, ms: Math.round(ms) }) }).catch(() => {})
 }
 
@@ -143,6 +146,7 @@ export function useVoiceAgent({ role, user, view, childId, onNavigate, onData, i
       else if (window.speechSynthesis?.speaking) reportInterrupted(spokenRef0.chars)
     }
     if (playRef.current) { playRef.current.stop(); playRef.current = null }
+    if (isDemo()) demoAudio.stop()
     currentBrowserSpeech?.stop(); currentBrowserSpeech = null
     if (audioRef.current) { audioRef.current.pause(); audioRef.current = null }
     liveRef2.current?.interrupt()
@@ -181,6 +185,13 @@ export function useVoiceAgent({ role, user, view, childId, onNavigate, onData, i
     if (res?.speed) setSpeed(res.speed)
     if (!ctxRef.current.voiceOut || !res?.say) { afterSpeech(); return }
     setCaption(res.say)
+    if (isDemo()) {                             // Demo Mode: the reply's prerecorded clip, never a speech service
+      setState('speaking')
+      speakingSayRef.current = res.say
+      const r = res.demo_audio ? await demoAudio.play(res.demo_audio) : 'none'
+      if (r !== 'stopped') afterSpeech()
+      return
+    }
     if (liveRef2.current?.open) {                // Gemini Live speaks; it reports speaking/listening itself
       if (fromLiveRef.current) { fromLiveRef.current = false; return }   // already the tool result being spoken
       liveRef2.current.say(res.speak || res.say)
@@ -502,8 +513,26 @@ export function useVoiceAgent({ role, user, view, childId, onNavigate, onData, i
     try { rec.start(); setState('listening') } catch { /* already started */ }
   }, [send, stopSpeaking])  // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Demo Mode: tapping the microphone "says" the next scripted line. Its recorded clip plays while the caption
+  // fills in (the simulated transcript), then it goes through the same send() path as real speech.
+  const demoTalk = useCallback(async () => {
+    await loadDemoData()
+    const c = ctxRef.current
+    const line = demoScenario()?.next(c.role)
+    if (!line || !c.user) return null
+    stopSpeaking()
+    setError('')
+    setState('hearing')
+    setCaption('')
+    const r = await demoAudio.play(line.clip, { onProgress: (f) => setCaption(line.text.slice(0, Math.max(1, Math.ceil(line.text.length * f)))) })
+    if (r === 'stopped') { setState('idle'); setCaption(''); return null }
+    await sendRef.current?.(line.text)
+    return line
+  }, [stopSpeaking])
+
   const start = useCallback(async () => {
     setError('')
+    if (isDemo()) { demoTalk(); return }
     liveRef.current = true
     setLive(true)
     if (useLiveRef.current && !captureRef.current) {
@@ -543,7 +572,7 @@ export function useVoiceAgent({ role, user, view, childId, onNavigate, onData, i
     }
     if (gnaniRef.current || captureRef.current) setState('listening')
     else startBrowserListening()
-  }, [ensureRecorder, startBrowserListening, startLive, status])
+  }, [ensureRecorder, startBrowserListening, startLive, status, demoTalk])
   const startRef = useRef(null)
   startRef.current = start
 
@@ -592,7 +621,7 @@ export function useVoiceAgent({ role, user, view, childId, onNavigate, onData, i
   return {
     status, brainHealth, gnani, provider, turns, setTurns, state, live, caption, error, level, voiceOut, setVoiceOut,
     browserLang, setBrowserLang, speechLang, setSpeechLang, send, start, stop: stopAll, toggle, stopSpeaking, replay, speak,
-    capture, cancelCapture, voice, speed,
+    capture, cancelCapture, voice, speed, demoTalk,
     setLocalHandler: (fn) => { localRef.current = fn },
     // a page registers what can be done on it by voice: [{id, label, keywords, run(args)}]; returns an unregister fn
     registerActions: (list) => {

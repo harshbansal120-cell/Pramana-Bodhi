@@ -5,6 +5,9 @@ import './styles.css'
 import './lab.css'
 import './school.css'
 import { escapeClosesDialogs, watchFieldLabels } from './a11y.js'
+import { installFetchGuard } from './demo/router.js'
+
+installFetchGuard()            // inert unless Demo Mode is on; then no request leaves the browser
 
 createRoot(document.getElementById('root')).render(<App />)
 watchFieldLabels()

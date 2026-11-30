@@ -48,7 +48,15 @@ profit loss discount teacher student parent parents profile practice hint hints 
 homework class lesson report message messages pizza cricket over overs rupees rupee minutes minute okay ok sure voice school maths math
 question questions answer answers mode phone tablet group sorry please thank thanks hello bye repeat simple next explain example
 equivalent multiply multiplication divide division reciprocal common total right wrong done team score app screen word problem
-x try check by""".split())
+x try check by
+students teachers classes classroom section content material materials notes pdf video videos textbook worksheet chapter chapters
+list file files upload uploads link links screen screens diagnostic mock exam exams marks assignment assignments attendance present
+absent subject subjects science english hindi revision journey progress level levels mastery mastered concept concepts skill skills
+code codes guru lab mind browser internet offline online download sync device devices mic microphone speaker speed slow slower faster
+start stop pause continue type types chart graph table picture diagram visual analogy experiment card cards goal goals week weekly
+today tomorrow monday tuesday wednesday thursday friday saturday sunday morning evening name names number problems mistake mistakes
+batch plan schedule summary update updates meeting dashboard overview settings language english tamil telugu bengali marathi kannada
+malayalam gujarati punjabi odia percent ratio decimal decimals integer integers whole half quarter linear variable value values""".split())
 
 CONS = [("chh", "छ"), ("ksh", "क्ष"), ("shr", "श्र"), ("kh", "ख"), ("gh", "घ"), ("ch", "च"), ("jh", "झ"), ("th", "थ"), ("dh", "ध"), ("ph", "फ"),
         ("bh", "भ"), ("sh", "श"), ("gy", "ज्ञ"), ("k", "क"), ("g", "ग"), ("c", "क"), ("j", "ज"), ("t", "त"), ("d", "द"), ("n", "न"), ("p", "प"),

@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react'
-import { api, speak } from '../api.js'
+import { SPEECH_BCP, api, claimMic, speak } from '../api.js'
 
 const SUGGESTIONS = [
   'What is the total probability theorem?',
@@ -100,12 +100,14 @@ export default function Tutor({ student, openSource }) {
   const dictate = () => {
     const SR = window.SpeechRecognition || window.webkitSpeechRecognition
     if (!SR) return setError('This browser has no speech recognition. Try Chrome.')
+    claimMic()                                     // the voice dock lets go of the microphone first
     const rec = new SR()
-    rec.lang = student.language === 'en' ? 'en-IN' : 'hi-IN'
+    rec.lang = SPEECH_BCP[student.language] || 'hi-IN'      // every supported language, not only Hindi / English
     rec.onresult = (e) => setText(e.results[0][0].transcript)
+    rec.onerror = (e) => { if (e.error !== 'no-speech' && e.error !== 'aborted') setError(`Microphone: ${e.error}`) }
     rec.onend = () => setListening(false)
     setListening(true)
-    rec.start()
+    try { rec.start() } catch (e) { setListening(false); setError(`Microphone: ${e.message}`) }
   }
 
   const lastUser = [...messages].reverse().find((m) => m.role === 'user')

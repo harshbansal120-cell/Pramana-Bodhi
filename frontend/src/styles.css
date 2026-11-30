@@ -411,3 +411,6 @@ button.link:hover { color: var(--bad); }
 .parent-portal .pp-home p { margin: 6px 0; }
 .parent-portal textarea { width: 100%; margin: 8px 0; }
 .parent-portal .warn-text { color: #d9a43b; }
+
+/* a section the voice just opened (e.g. 'add content' -> the upload form) */
+.flash-focus { outline: 2px solid var(--accent, #6c8cff); outline-offset: 2px; transition: outline-color 1.5s; }

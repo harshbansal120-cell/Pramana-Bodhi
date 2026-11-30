@@ -347,7 +347,9 @@ STOP_RE = re.compile(r"\b(stop|bas|band karo|khatam|enough|that's all|rok do|baa
 NEXT_RE = re.compile(r"\b(next|agla|agli|another|ek aur|doosra|dusra|skip|change)\b|अगला|अगली|दूसरा", re.I)
 MSG_TEACHER_RE = re.compile(r"(teacher|sir|madam|ma'?am|मैडम|सर|टीचर|class teacher)\s*(ko|se|ji ko|को|से)?\s*.*"
                             r"(bata|bol|keh|kah|tell|inform|complain|shikayat|message|बता|बोल|कह|शिकायत)|"
-                            r"(complain|shikayat|feedback|शिकायत)", re.I)
+                            r"(complain|shikayat|feedback|शिकायत)|"
+                            # English word order: "please tell the teacher that ...", "let his maths teacher know ..."
+                            r"\b(tell|inform|message|let|ask|write to)\b.{0,25}\b(teacher|sir|madam|ma'?am)\b", re.I)
 MSG_PARENT_RE = re.compile(r"(parent|papa|mummy|maa|father|mother|पापा|मम्मी|पेरेंट)\s*(ko|se|को)?\s*.*(bata|bol|keh|tell|inform|message|बता|बोल)", re.I)
 READ_MSG_RE = re.compile(r"(message|sandesh|shikayat|complain|feedback|मैसेज|संदेश).*(suna|padh|read|dikha|kya|aaya|hai)|"
                          r"(suna|read|padh)\w*\s.*(message|मैसेज)|koi message|any message", re.I)
@@ -816,6 +818,12 @@ def _teacher(db: DB, uid: str, text: str, plan: dict, source: str, error: str | 
     locked = llm_say and numbers_locked(llm_say, snap, text)
     if a == "ui_action":
         return _ui("teacher", plan, source, error)
+    if a not in ("confirm", "cancel", "navigate", "help", "repeat", "slower", "faster") and SV.awaiting_names(db, uid):
+        r = SV.take_names(db, uid, text, hi)          # "Unke naam boliye" -> "Riya, Kabir, Asha" (read back, yes needed)
+        if r:
+            if r.get("pending"):
+                set_pending(db, "teacher", uid, r["pending"])
+            return _out("teacher", r["say"], lang, {**plan, "action": "enrol_students"}, source, error, navigate=r.get("navigate"))
     if a in SV.ACTIONS["teacher"]:
         return _school(db, "teacher", uid, text, plan, source, error)
     if a in ("confirm", "cancel"):
@@ -1156,9 +1164,12 @@ def localize(db: DB, role: str, user_id: str, text: str, out: dict) -> dict:
             if tr["translated"]:
                 out["say"], out["speak"], out["lang"] = tr["text"], tr["text"], target
         elif target == "hi" and said_in == "hinglish" and say:
-            out["say"] = translit.to_devanagari(say)
-            out["speak"] = translit.to_devanagari(out.get("speak") or say)
-            out["lang"] = "hi"
+            # They wrote Devanagari. A real Hindi translation (numbers kept) when a model is available; otherwise the
+            # reply stays in the readable Roman script it was written in. Letter-by-letter transliteration is used only
+            # for the browser's Hindi voice (speak_deva below), never shown: it garbles English words ("स्तुदेंत्स").
+            tr = lingua.translate(say, "hi", "en")
+            if tr["translated"] and LANG.detect(tr["text"]) == "hi":
+                out["say"], out["speak"], out["lang"] = tr["text"], tr["text"], "hi"
         final = LANG.detect(out.get("say") or "") or out.get("lang")
         if final in LANG.ALL:
             out["lang"] = final if final != "en" or out.get("lang") not in ("hinglish", "hi") else out.get("lang")

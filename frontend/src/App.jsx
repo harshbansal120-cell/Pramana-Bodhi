@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react'
-import { api } from './api.js'
+import { api, setSessionToken, startSession } from './api.js'
 import SourceViewer from './SourceViewer.jsx'
 import Library from './pages/Library.jsx'
 import Tutor from './pages/Tutor.jsx'
@@ -68,11 +68,15 @@ function StudentForm({ onDone, onCancel, existing }) {
   const [form, setForm] = useState(existing || { name: '', level: 'beginner', language: 'hinglish', exam_date: '' })
   const [busy, setBusy] = useState(false)
   const set = (k) => (e) => setForm({ ...form, [k]: e.target.value })
+  const [err, setErr] = useState('')
   const save = async () => {
-    setBusy(true)
+    if (busy) return
+    setBusy(true); setErr('')
     const body = { name: form.name, level: form.level, language: form.language, exam_date: form.exam_date || null }
-    const s = existing ? await api.patch(`/api/students/${existing.id}`, body) : await api.post('/api/students', body)
-    onDone({ ...s, role: 'student' })
+    try {
+      const s = existing ? await api.patch(`/api/students/${existing.id}`, body) : await api.post('/api/students', body)
+      onDone({ ...s, role: 'student' })
+    } catch (e) { setErr(e.message); setBusy(false) }    // was: a failed save left the form stuck on "busy" with no message
   }
   return (
     <div className="modal-backdrop">
@@ -95,6 +99,7 @@ function StudentForm({ onDone, onCancel, existing }) {
         <div className="row end">
           {onCancel && <button className="ghost" onClick={onCancel}>Cancel</button>}
           <button disabled={!form.name.trim() || busy} onClick={save}>{existing ? 'Save' : 'Start'}</button>
+          {err && <span className="note bad small" role="alert">{err}</span>}
         </div>
       </div>
     </div>
@@ -107,11 +112,17 @@ function AdultForm({ role, existing, onDone, onCancel }) {
   const [children, setChildren] = useState((existing?.children || []).map((c) => c.id))
   const [students, setStudents] = useState([])
   useEffect(() => { if (role === 'parent') api.get('/api/students').then(setStudents) }, [role])
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState('')
   const save = async () => {
-    const u = existing
-      ? await api.patch(`/api/agent/users/${role}/${existing.id}`, { name, language, children })
-      : await api.post('/api/agent/users', { name, role, language, children })
-    onDone(u)
+    if (busy) return
+    setBusy(true); setErr('')
+    try {
+      const u = existing
+        ? await api.patch(`/api/agent/users/${role}/${existing.id}`, { name, language, children })
+        : await api.post('/api/agent/users', { name, role, language, children })
+      onDone(u)
+    } catch (e) { setErr(e.message); setBusy(false) }
   }
   return (
     <div className="modal-backdrop">
@@ -135,7 +146,10 @@ function AdultForm({ role, existing, onDone, onCancel }) {
         )}
         <div className="row end">
           {onCancel && <button className="ghost" onClick={onCancel}>Cancel</button>}
-          <button disabled={!name.trim()} onClick={save}>{existing ? 'Save' : 'Continue'}</button>
+          <button disabled={!name.trim() || busy} onClick={save}>{existing ? 'Save' : 'Continue'}</button>
+        </div>
+        {err && <p className="note bad small" role="alert">{err}</p>}
+        <div className="row end">
         </div>
       </div>
     </div>
@@ -342,7 +356,9 @@ export default function App() {
     }
   }, [refreshStatus])  // eslint-disable-line react-hooks/exhaustive-deps
 
-  function pick(r, u) {
+  async function pick(r, u) {
+    // a session first, so every request from now on acts as this user only (and nothing else they could not do)
+    try { await startSession(r, u.id) } catch (e) { console.warn('could not start a session', e) }
     setSession({ role: r, user: u })
     setPage(NAV[r][0][0])
     setChildId(r === 'parent' ? u.children?.[0]?.id || null : null)
@@ -351,6 +367,7 @@ export default function App() {
 
   const onNavigate = useCallback((nav, res) => {
     const target = VIEW_PAGE[role]?.[nav.view]
+    if (nav.view === 'practice' && nav.mode) setPracticeIntent({ mode: nav.mode, autostart: !!nav.autostart, n: Date.now() })   // "mock exam dena hai"
     if (target) setPage(target)
     if (nav.child) setChildId(nav.child)
     setFocus({ ...nav, data: res?.data, n: Date.now() })
@@ -426,6 +443,7 @@ export default function App() {
   const signOut = () => {
     agent.stop()
     setSession(null)
+    api.post('/api/auth/logout').catch(() => {}).finally(() => setSessionToken(null))
     try { localStorage.removeItem('pramana.session') } catch { /* storage unavailable */ }
   }
   const openSource = (unit, quote) => setViewer({ unit, quote })
@@ -463,9 +481,9 @@ export default function App() {
           {page === 'guru' && <Guru {...ctx} agent={agent} />}
           {page === 'lab' && <Lab {...ctx} labFocus={labFocus} clearLabFocus={() => setLabFocus(null)} />}
           {page === 'today' && <Today {...ctx} agent={agent} refreshKey={refreshKey} focus={focus} />}
-          {page === 'journey' && <Journey student={student} agent={agent} refreshKey={refreshKey} />}
+          {page === 'journey' && <Journey student={student} agent={agent} refreshKey={refreshKey} focus={focus} />}
           {page === 'copilot' && <Copilot user={user} agent={agent} focus={focus} refreshKey={refreshKey} />}
-          {page === 'classroom' && <Classroom user={user} refreshKey={refreshKey} agent={agent} />}
+          {page === 'classroom' && <Classroom user={user} refreshKey={refreshKey} agent={agent} focus={focus} />}
           {page === 'classmode' && <ClassMode owner={role === 'teacher' ? user.id : `device:${currentDevice()?.id || user.id}`} agent={agent} focus={focus}
             lang={user.language === 'en' ? 'en' : 'hinglish'} title={role === 'teacher' ? 'Classroom mode' : 'Group practice'} />}
           {page === 'modes' && <Modes role={role} user={user} agent={agent} setPage={setPage} student={student} intent={modesIntent}

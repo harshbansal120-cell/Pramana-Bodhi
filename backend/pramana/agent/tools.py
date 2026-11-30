@@ -153,14 +153,17 @@ def parent_sentence(snap: dict, lang: str = "en") -> str:
                 else f"{name} hasn't had a lesson with Guru yet.")
     best = snap["topics"][0]
     weak = snap["topics"][-1]
+    early = best["mastery_pct"] < 50          # nothing is strong yet: say so, never call 9% "the best"
     if hi:
-        out = (f"Is hafte {name} ne {snap['days_practised_this_week']} din practice kiya. Sabse accha {best['topic'].lower()} mein hai, "
-               f"{best['mastery_pct']}%.")
+        out = f"Is hafte {name} ne {snap['days_practised_this_week']} din practice kiya. "
+        out += (f"Abhi sab topic shuruaati daur mein hain; sabse aage {best['topic'].lower()} hai, {best['mastery_pct']}%." if early else
+                f"Sabse accha {best['topic'].lower()} mein hai, {best['mastery_pct']}%.")
         if weak is not best:
             out += f" {weak['topic'].lower()} par aur practice chahiye, abhi {weak['mastery_pct']}%."
     else:
-        out = (f"This week {name} practised on {snap['days_practised_this_week']} days. Strongest topic: {best['topic'].lower()} "
-               f"at {best['mastery_pct']}%.")
+        out = f"This week {name} practised on {snap['days_practised_this_week']} days. "
+        out += (f"Every topic is still at an early stage; the furthest along is {best['topic'].lower()} at {best['mastery_pct']}%." if early else
+                f"Strongest topic: {best['topic'].lower()} at {best['mastery_pct']}%.")
         if weak is not best:
             out += f" {weak['topic']} needs more practice; it is at {weak['mastery_pct']}%."
     pats = [p for p in snap["mistake_patterns"] if p["status"] == "seen repeatedly"]

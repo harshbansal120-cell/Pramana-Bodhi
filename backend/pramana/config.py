@@ -13,6 +13,8 @@ DATA = Path(os.getenv("PRAMANA_DATA", ROOT / "data"))
 RAW = DATA / "raw"          # downloaded / uploaded originals
 RENDERS = DATA / "renders"  # slide and page images
 CACHE = DATA / "cache"      # LLM response cache (keeps ingestion reproducible)
+MODEL_CACHE = Path(os.getenv("PRAMANA_MODEL_CACHE", CACHE / "models"))   # downloaded embedding model (shareable across data folders)
+LLM_TIMEOUT_S = float(os.getenv("PRAMANA_LLM_TIMEOUT", "60"))   # cap on one model call (Anthropic / Gemini SDKs)
 DB_PATH = DATA / "pramana.sqlite"
 MANIFEST = ROOT / "course.yaml"
 

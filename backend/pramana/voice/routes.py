@@ -3,8 +3,9 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 
-from fastapi import APIRouter, File, Form, HTTPException, UploadFile, WebSocket, WebSocketDisconnect
+from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse, Response, StreamingResponse
 from pydantic import BaseModel
 
@@ -13,8 +14,11 @@ from ..db import get_db
 from ..speech import acoustics
 from . import gnani, live, persona, stream
 from .verbalize import verbalize
+from .. import auth
+from ..uploads import LIMITS, read_limited
 
 router = APIRouter(prefix="/api/voice", tags=["voice"])
+log = logging.getLogger("pramana.voice")
 db = get_db()
 persona.ensure(db)
 
@@ -56,10 +60,14 @@ def status():
 
 
 @router.post("/stt")
-async def stt(audio: UploadFile = File(...), role: str = Form("student"), user_id: str = Form(""),
+async def stt(request: Request, audio: UploadFile = File(...), role: str = Form("student"), user_id: str = Form(""),
               previous_text: str = Form(""), languages: str = Form("hi-IN,en-IN"), dual: str = Form("")):
     """One utterance from the browser's voice-activity detector -> transcript(s)."""
-    data = await audio.read()
+    auth.anonymous_voice_quota(request)
+    s = auth.session_of(request)
+    if auth.enforced() and not (s and s["role"] == role and s["user_id"] == user_id):
+        role, user_id = "signin", ""          # class names and student names are only used as hints for their own teacher
+    data = await read_limited(audio, LIMITS["audio"])
     if len(data) < 2000:                                  # under ~60 ms of audio: a click, not speech
         return {"text": "", "alternatives": [], "language": None, "provider": "gnani", "skipped": "too_short"}
     feats = _features(data) if role == "student" else None      # acoustic coaching is only for students
@@ -85,7 +93,7 @@ def _features(data: bytes) -> dict | None:
 @router.post("/features")
 async def features(audio: UploadFile = File(...)):
     """Acoustic features only, for the browser-speech path where the transcript comes from the browser."""
-    return {"features": _features(await audio.read())}
+    return {"features": _features(await read_limited(audio, LIMITS["audio"]))}
 
 
 class TTSIn(BaseModel):
@@ -98,7 +106,9 @@ class TTSIn(BaseModel):
 
 
 @router.post("/tts")
-def tts(body: TTSIn):
+def tts(body: TTSIn, request: Request):
+    auth.anonymous_voice_quota(request)
+    _persona_speech_allowed(body.persona_id, body.text)
     text = verbalize(body.text, body.lang)[:2000]
     if not text.strip():
         raise HTTPException(400, "nothing to say")
@@ -119,7 +129,9 @@ def tts(body: TTSIn):
 # --------------------------------------------------------------------------- Gnani streaming
 
 @router.post("/tts/stream")
-def tts_stream(body: TTSIn):
+def tts_stream(body: TTSIn, request: Request):
+    auth.anonymous_voice_quota(request)
+    _persona_speech_allowed(body.persona_id, body.text)
     """Timbre over WebSocket: raw 16-bit PCM at 24 kHz, streamed as it is synthesised (first audio much sooner).
     Teacher voice clones use the REST endpoint; the client falls back to /tts on any error here."""
     if not (gnani.available() and config.GNANI_STREAMING):
@@ -153,6 +165,11 @@ def tts_stream(body: TTSIn):
 async def stt_stream(ws: WebSocket, role: str = "student", user_id: str = "", languages: str = "hi-IN,en-IN", previous_text: str = ""):
     """Prisma over WebSocket: the browser streams 16 kHz PCM frames; transcripts come back per spoken segment."""
     await ws.accept()
+    sess = auth.lookup(db, ws.query_params.get("session"))
+    if auth.enforced() and not (sess and sess["role"] == role and sess["user_id"] == user_id):
+        await ws.send_text(json.dumps({"type": "error", "message": "sign in first"}))
+        await ws.close(code=4401)
+        return
     if not gnani.available():
         await ws.send_text(json.dumps({"type": "error", "message": "Gnani is not configured"}))
         await ws.close()
@@ -161,9 +178,10 @@ async def stt_stream(ws: WebSocket, role: str = "student", user_id: str = "", la
 
     headers = stream.stt_headers(languages, _keyterms(role, user_id), TOPICS.get(role), previous_text)
     try:
-        upstream = await connect(stream.STT_WS, additional_headers=headers, open_timeout=8, max_size=None)
+        upstream = await connect(stream.STT_WS, additional_headers=headers, open_timeout=8, max_size=1 << 20)
     except Exception as e:
-        await ws.send_text(json.dumps({"type": "error", "message": f"Could not reach Gnani streaming STT: {e}"}))
+        log.warning("Gnani streaming STT connect failed: %s", e)
+        await ws.send_text(json.dumps({"type": "error", "message": f"Could not reach Gnani streaming STT ({type(e).__name__})"}))
         await ws.close()
         return
 
@@ -171,16 +189,26 @@ async def stt_stream(ws: WebSocket, role: str = "student", user_id: str = "", la
         buf = b""
         try:
             while True:
-                msg = await ws.receive()
+                try:                                 # a silent, forgotten tab must not hold an upstream session open forever
+                    msg = await asyncio.wait_for(ws.receive(), timeout=STT_IDLE_S)
+                except asyncio.TimeoutError:
+                    break
                 if msg.get("type") == "websocket.disconnect":
                     break
                 if msg.get("bytes"):
+                    if len(msg["bytes"]) > 65536:      # one frame is ~1 KB; refuse floods instead of buffering them
+                        continue
                     buf += msg["bytes"]
                     while len(buf) >= 1024:          # Prisma wants exactly 1,024-byte frames (512 samples)
                         await upstream.send(buf[:1024])
                         buf = buf[1024:]
                 elif msg.get("text"):
-                    await upstream.send(msg["text"])     # e.g. {"type": "commit"} or {"type": "update_settings", ...}
+                    try:                             # only the control messages our client sends; settings stay server-side
+                        kind = json.loads(msg["text"]).get("type")
+                    except (ValueError, AttributeError):
+                        kind = None
+                    if kind in ("commit", "flush"):
+                        await upstream.send(json.dumps({"type": kind}))
         except (WebSocketDisconnect, RuntimeError):
             pass
         finally:
@@ -199,6 +227,9 @@ async def stt_stream(ws: WebSocket, role: str = "student", user_id: str = "", la
         await ws.close()
     except RuntimeError:
         pass
+
+
+STT_IDLE_S = 120
 
 
 class MetricIn(BaseModel):
@@ -225,8 +256,15 @@ class LiveTokenIn(BaseModel):
 
 
 @router.post("/live/token")
-def live_token(body: LiveTokenIn):
-    """A single-use ephemeral token for the browser to open its own Gemini Live WebSocket."""
+def live_token(body: LiveTokenIn, request: Request):
+    """A single-use ephemeral token for the browser to open its own Gemini Live WebSocket. Signed-in use needs a session;
+    the sign-in screen may ask without one. Both are rate-limited, so the server's Gemini quota can't be drained."""
+    s = auth.session_of(request)
+    if auth.enforced():
+        if body.purpose != "signin" and not s:
+            raise HTTPException(401, "sign in first")
+        who = f"{s['role']}:{s['user_id']}" if s else f"ip:{request.client.host if request.client else '?'}"
+        auth.rate_limit(f"live:{who}", 30 if s else 10, 3600)
     if not live.available():
         raise HTTPException(503, "Gemini Live needs GEMINI_API_KEY.")
     try:
@@ -260,7 +298,22 @@ def _p(persona_id: str) -> dict:
     p = persona.get(db, persona_id)
     if not p:
         raise HTTPException(404, "voice not found")
+    s = auth.current()
+    if auth.enforced() and s and s["role"] == "teacher" and p.get("teacher_id") != s["user_id"]:
+        raise HTTPException(403, "this is another teacher's voice")        # recordings and clones stay with their owner
     return p
+
+
+def _persona_speech_allowed(persona_id: str | None, text: str) -> None:
+    """A cloned teacher voice may only say what Guru produced (or what its own teacher previews)."""
+    if not persona_id or not auth.enforced():
+        return
+    s = auth.current()
+    p = persona.get(db, persona_id) or {}
+    if s and s["role"] == "teacher" and p.get("teacher_id") == s["user_id"]:
+        return
+    if not auth.produced_by_server(text):
+        raise HTTPException(403, "a teacher's voice only speaks Guru's own replies")
 
 
 @router.get("/personas")
@@ -317,7 +370,7 @@ async def persona_take(persona_id: str, line: int = Form(...), audio: UploadFile
     """One read line of the recording script (WAV from the browser's recorder)."""
     _p(persona_id)
     try:
-        return persona.add_take(db, persona_id, line, await audio.read())
+        return persona.add_take(db, persona_id, line, await read_limited(audio, LIMITS["audio"]))
     except ValueError as e:
         raise HTTPException(400, str(e))
 

@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react'
-import { api, pct } from '../api.js'
+import { api, pct, useAction } from '../api.js'
 
 // Classroom management: classes and sections, rosters (bulk onboarding), attendance, learning content, homework and
 // quizzes (draft -> review -> publish -> submissions -> grading), exams, and the intervention list. Everything here can
@@ -28,16 +28,18 @@ function AssignmentEditor({ id, onClose, onChanged }) {
   const [sub, setSub] = useState('')
   const load = useCallback(() => api.get(`/api/school/assignments/${id}`).then(setA), [id])
   useEffect(() => { load() }, [load])
+  const ed = useAction()          // publish / grade / edit: errors shown, a double click never publishes or grades twice
   if (!a) return null
-  const remove = async (i) => { await api.patch(`/api/school/assignments/${id}`, { remove: [i] }); load() }
-  const addSub = async () => { if (sub.trim()) { await api.patch(`/api/school/assignments/${id}`, { add_subjective: [{ prompt: sub }] }); setSub(''); load() } }
-  const publish = async () => { await api.post(`/api/school/assignments/${id}/publish`); load(); onChanged() }
-  const grade = async (sid, idx, score) => { await api.post(`/api/school/assignments/${id}/review/${sid}`, { scores: { [idx]: score } }); load(); onChanged() }
+  const remove = (i) => ed.run(`rm${i}`, async () => { await api.patch(`/api/school/assignments/${id}`, { remove: [i] }); load() })
+  const addSub = () => ed.run('sub', async () => { if (sub.trim()) { await api.patch(`/api/school/assignments/${id}`, { add_subjective: [{ prompt: sub }] }); setSub(''); load() } })
+  const publish = () => ed.run('publish', async () => { await api.post(`/api/school/assignments/${id}/publish`); load(); onChanged() })
+  const grade = (sid, idx, score) => ed.run(`g${sid}:${idx}`, async () => { await api.post(`/api/school/assignments/${id}/review/${sid}`, { scores: { [idx]: score } }); load(); onChanged() })
   return (
     <div className="modal-backdrop" onClick={onClose}>
       <div className="modal wide" onClick={(e) => e.stopPropagation()}>
         <div className="row"><h2 className="grow">{a.title}</h2><span className="tag">{a.status}</span><button className="ghost small" onClick={onClose}>Close</button></div>
         <p className="muted small">{a.class_name} · due {fmtDate(a.due)} · {a.concepts.join(', ')}</p>
+        {ed.error && <p className="note bad small" role="alert">{ed.error}</p>}
         <ol className="t-items">
           {a.items.map((it, i) => (
             <li key={i}>
@@ -53,7 +55,7 @@ function AssignmentEditor({ id, onClose, onChanged }) {
           <div className="row">
             <input className="grow" value={sub} onChange={(e) => setSub(e.target.value)} placeholder="Add a written question (teacher-reviewed)" />
             <button className="ghost" onClick={addSub}>Add</button>
-            <button onClick={publish} disabled={!a.items.length}>Publish to class</button>
+            <button onClick={publish} disabled={!a.items.length || ed.busy === 'publish'}>{ed.busy === 'publish' ? 'Publishing…' : 'Publish to class'}</button>
           </div>
         )}
         {a.status === 'published' && (
@@ -86,14 +88,16 @@ function LinkRequests({ user, refreshKey }) {
   const [pick, setPick] = useState({})
   const load = () => api.get('/api/family/link-requests').then(setReqs).catch(() => setReqs([]))
   useEffect(() => { load() }, [refreshKey])  // eslint-disable-line react-hooks/exhaustive-deps
+  const lr = useAction()
   if (!reqs.length) return null
-  const decide = async (r, approve) => {
+  const decide = (r, approve) => lr.run(`lr${r.id}`, async () => {
     await api.post(`/api/family/link-requests/${r.id}`, { approve, teacher_id: user.id, student_id: pick[r.id] || r.candidates[0]?.id || null })
     load()
-  }
+  })
   return (
     <div className="card">
       <h3>Parents waiting to be linked <small className="muted">they see nothing until you approve</small></h3>
+      {lr.error && <p className="note bad small" role="alert">{lr.error}</p>}
       {reqs.map((r) => (
         <div key={r.id} className="row wrap hw-row">
           <span className="grow small"><b>{r.parent_name}</b> says their child is “{r.child_name}”</span>
@@ -108,9 +112,18 @@ function LinkRequests({ user, refreshKey }) {
   )
 }
 
-export default function Classroom({ user, curriculum, refreshKey, agent }) {
+export default function Classroom({ user, curriculum, refreshKey, agent, focus }) {
   const [classes, setClasses] = useState([])
   const [cid, setCid] = useState(null)
+  // "mujhe content add karna hai": open this class's upload form (voice cannot pick the file: browsers need one tap)
+  useEffect(() => {
+    if (focus?.section !== 'content') return
+    if (focus.class_id) setCid(focus.class_id)
+    setTimeout(() => {
+      document.getElementById('cl-material')?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+      document.querySelector('#cl-material input')?.focus()
+    }, 300)
+  }, [focus?.n])  // eslint-disable-line react-hooks/exhaustive-deps
   const [c, setC] = useState(null)
   const [cur, setCur] = useState(null)
   const [form, setForm] = useState({ grade: '8', subject: 'maths', section: '' })
@@ -118,6 +131,7 @@ export default function Classroom({ user, curriculum, refreshKey, agent }) {
   const [att, setAtt] = useState({})
   const [hw, setHw] = useState({ title: '', concept: 'm-frac-add', n: 10, due: '', kind: 'homework', content: '' })
   const [up, setUp] = useState({ kind: 'textbook', title: '', chapter: '', url: '', concepts: [] })
+  useEffect(() => { if (focus?.section === 'content' && focus.kind) setUp((u) => ({ ...u, kind: focus.kind })) }, [focus?.n])  // eslint-disable-line react-hooks/exhaustive-deps
   const [exam, setExam] = useState({ title: '', day: '' })
   const [editing, setEditing] = useState(null)
   const [interventions, setInterventions] = useState([])
@@ -137,14 +151,16 @@ export default function Classroom({ user, curriculum, refreshKey, agent }) {
   useEffect(() => { load() }, [load, refreshKey])
 
   const flash = (t) => { setMsg(t); setTimeout(() => setMsg(''), 4000) }
-  const createClass = async () => { const r = await api.post('/api/school/classes', { ...form, teacher_id: user.id }); setCid(r.id); loadClasses(); flash(`Created ${r.name}`) }
+  const guard = useAction()        // create / attendance / exams / interventions: one request at a time, errors shown
+  useEffect(() => { if (guard.error) flash(guard.error) }, [guard.error])  // eslint-disable-line react-hooks/exhaustive-deps
+  const createClass = () => guard.run('class', async () => { const r = await api.post('/api/school/classes', { ...form, teacher_id: user.id }); setCid(r.id); loadClasses(); flash(`Created ${r.name}`) })
   const importRoster = async () => {
     setBusy('roster')
     try { const r = await api.post(`/api/school/classes/${cid}/roster`, { text: roster, teacher_id: user.id }); setRoster(''); flash(`${r.created} new, ${r.existing} existing students enrolled; ${r.parents_linked} parents linked.`); load(); loadClasses() } catch (e) { flash(e.message) }
     setBusy('')
   }
   const readFile = (e) => { const f = e.target.files[0]; if (f) f.text().then(setRoster) }
-  const saveAttendance = async () => { await api.post(`/api/school/classes/${cid}/attendance`, { statuses: att, teacher_id: user.id }); flash('Attendance saved'); load() }
+  const saveAttendance = () => guard.run('attendance', async () => { await api.post(`/api/school/classes/${cid}/attendance`, { statuses: att, teacher_id: user.id }); flash('Attendance saved'); load() })
   const makeAssignment = async () => {
     setBusy('hw')
     const body = { title: hw.title || `${hw.kind[0].toUpperCase() + hw.kind.slice(1)}`, kind: hw.kind, n: +hw.n, teacher_id: user.id,
@@ -164,10 +180,10 @@ export default function Classroom({ user, curriculum, refreshKey, agent }) {
     try { const r = await api.upload(`/api/school/classes/${cid}/content`, f); flash(r.status === 'processing' ? 'Uploaded; extracting topics and concepts…' : 'Uploaded'); load() } catch (err) { flash(err.message) }
     setBusy('')
   }
-  const addExam = async () => { if (exam.title && exam.day) { await api.post(`/api/school/classes/${cid}/exams`, exam); setExam({ title: '', day: '' }); load() } }
-  const act = async (iv, action) => {
-    try { await api.post(`/api/school/interventions/${iv.key}`, { student_id: iv.student_id, action, teacher_id: user.id }); load() } catch (e) { flash(e.message) }
-  }
+  const addExam = () => guard.run('exam', async () => { if (exam.title && exam.day) { await api.post(`/api/school/classes/${cid}/exams`, exam); setExam({ title: '', day: '' }); load() } })
+  const act = (iv, action) => guard.run(`iv${iv.key}`, async () => {
+    await api.post(`/api/school/interventions/${iv.key}`, { student_id: iv.student_id, action, teacher_id: user.id }); load()
+  })
 
   const concepts = cur?.concepts || curriculum || []
   // voice: the main controls of this screen, so "save the attendance" or "upload the chapter" works however it is said
@@ -302,7 +318,7 @@ export default function Classroom({ user, curriculum, refreshKey, agent }) {
                 <input type="date" value={exam.day} onChange={(e) => setExam({ ...exam, day: e.target.value })} /><button className="ghost" onClick={addExam}>Add</button></div>
             </div>
 
-            <div className="card">
+            <div className={`card ${focus?.section === 'content' ? 'flash-focus' : ''}`} id="cl-material">
               <h3>Learning material <small className="muted">PDFs and videos are processed so the tutor teaches from them</small></h3>
               <form onSubmit={upload} className="grid">
                 <div className="row wrap">

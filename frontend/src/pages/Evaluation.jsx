@@ -66,7 +66,11 @@ function VoiceLatency() {
 
 export default function Evaluation() {
   const [res, setRes] = useState(null)
-  useEffect(() => { api.get('/api/eval').then(setRes) }, [])
+  const [loadErr, setLoadErr] = useState('')
+  const [tries, setTries] = useState(0)
+  const retry = () => { setLoadErr(''); setTries((t) => t + 1) }
+  useEffect(() => { api.get('/api/eval').then(setRes).catch((e) => setLoadErr(e.message)) }, [tries])
+  if (loadErr && !res) return <div className="page"><p className="note bad" role="alert">Could not load this page: {loadErr}</p><button className="ghost" onClick={retry}>Try again</button></div>
   if (!res) return <p className="muted page">Loading…</p>
   const { retrieval, ragas, simulation } = res
   return (

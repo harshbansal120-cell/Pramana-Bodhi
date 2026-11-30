@@ -1,0 +1,31 @@
+# Local container run: `docker compose up --build`, then open http://localhost:10000
+#
+# * One service: the Dockerfile builds the React app and serves it from the FastAPI backend.
+# * Data (SQLite DB, uploads, LLM cache, embedding model) lives in the named volume `pramana-data`, so it survives
+#   restarts and rebuilds. `docker compose down -v` deletes it.
+# * API keys come from an optional .env file next to this one (see .env.example). Without it the app still starts:
+#   voice falls back to the browser and understanding to the basic rules (shown in /api/agent/brain-health).
+services:
+  pramana:
+    build: .
+    image: pramana:local
+    ports:
+      - "10000:10000"
+    environment:
+      PRAMANA_DATA: /var/data
+      PORT: "10000"
+    env_file:
+      - path: .env
+        required: false
+    volumes:
+      - pramana-data:/var/data
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:10000/api/status', timeout=5).status == 200 else 1)"]
+      interval: 15s
+      timeout: 6s
+      retries: 5
+      start_period: 30s
+    restart: unless-stopped
+
+volumes:
+  pramana-data:

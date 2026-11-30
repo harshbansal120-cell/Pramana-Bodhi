@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react'
-import { api, pct } from '../api.js'
+import { SPEECH_BCP, api, claimMic, pct } from '../api.js'
 
 // The Mind Lab's hands-on tools: Socratic debate, show-your-working (draw / photo / type / speak),
 // interactive experiments, the transfer test and the forgetting-radar quick check.
@@ -103,15 +103,19 @@ export function WorkingPanel({ student, onDone }) {
   const [useLesson, setUseLesson] = useState(true)
   const canvasRef = useRef()
   const recRef = useRef(null)
+  useEffect(() => () => { try { recRef.current?.stop() } catch { /* idle */ } }, [])
 
   const listen = () => {
     const SR = window.SpeechRecognition || window.webkitSpeechRecognition
     if (!SR) { setErr('Speech recognition needs Chrome or Edge.'); return }
     if (listening) { recRef.current?.stop(); return }
-    const rec = new SR(); rec.continuous = true; rec.interimResults = false; rec.lang = student.language === 'en' ? 'en-IN' : 'hi-IN'
+    claimMic()                                     // the voice dock lets go of the microphone first
+    const rec = new SR(); rec.continuous = true; rec.interimResults = false; rec.lang = SPEECH_BCP[student.language] || 'hi-IN'
     rec.onresult = (e) => setNarration((n) => (n + ' ' + Array.from(e.results).slice(e.resultIndex).map((r) => r[0].transcript).join(' ')).trim())
+    rec.onerror = (e) => { if (e.error !== 'no-speech' && e.error !== 'aborted') setErr(`Microphone: ${e.error}`) }
     rec.onend = () => setListening(false)
-    recRef.current = rec; rec.start(); setListening(true)
+    recRef.current = rec
+    try { rec.start(); setListening(true) } catch (e) { setErr(`Microphone: ${e.message}`) }
   }
   const done = (r) => { setRes(r); setStepSay(null); onDone?.() }
   const checkTyped = async () => {

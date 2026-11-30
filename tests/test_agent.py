@@ -88,8 +88,21 @@ def test_answer_text_is_used_only_when_the_reader_finds_no_number(db, monkeypatc
     brain.handle(db, "student", "s1", "percentage")
     key = S.Lesson(db, "s1").problem.key
     fake_llm(monkeypatch, {"action": "answer", "answer_text": str(key)})
-    r = brain.handle(db, "student", "s1", "उत्तर है साठ के आसपास शायद")      # words the reader may not know
+    # the reader finds no number in these words, so the model's digits (answer_text) are used
+    r = brain.handle(db, "student", "s1", "उत्तर वही है जो मैंने पहले सोचा था")
     assert r["evidence"]["kind"] == "correct"
+
+
+def test_a_number_the_reader_finds_wins_over_the_models_answer_text(db, monkeypatch):
+    fake_llm(monkeypatch, {"action": "start_topic", "concept": "m-pct"})
+    brain.handle(db, "student", "s1", "percentage")
+    key = S.Lesson(db, "s1").problem.key
+    if key == 60:
+        pytest.skip("problem key happens to be 60")
+    fake_llm(monkeypatch, {"action": "answer", "answer_text": str(key)})
+    # "साठ" is 60 (the Devanagari reader knows it): the model cannot turn the student's 60 into the right answer
+    r = brain.handle(db, "student", "s1", "उत्तर है साठ के आसपास शायद")
+    assert r["evidence"]["kind"] != "correct"
 
 
 def test_a_doubt_answer_never_gives_away_the_open_question(db, monkeypatch):

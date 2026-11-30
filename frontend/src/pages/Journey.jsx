@@ -8,8 +8,9 @@ import TeachCard from '../TeachCard.jsx'
 
 const STANDING = { demonstrated: '#2f7d4f', 'partly demonstrated': '#b5cf6b', suspected: '#eeb155', difficulty: '#b3372b', 'not assessed': '#cfcac0' }
 
-function Mixed({ sid, speak }) {
-  const [m, setM] = useState(null)
+function Mixed({ sid, speak, initial }) {
+  const [m, setM] = useState(initial || null)
+  useEffect(() => { if (initial) setM(initial) }, [initial])
   const [ans, setAns] = useState({})
   const start = async () => setM(await api.post(`/api/core/students/${sid}/mixed`))
   const send = async (i) => setM(await api.post(`/api/core/students/${sid}/mixed/answer`, { index: i, text: ans[i] || '' }))
@@ -46,7 +47,7 @@ function TeachBack({ sid, concepts }) {
   )
 }
 
-export default function Journey({ student, agent, refreshKey }) {
+export default function Journey({ student, agent, refreshKey, focus }) {
   const [st, setSt] = useState(null)
   const [j, setJ] = useState(null)
   const [led, setLed] = useState(null)
@@ -57,20 +58,25 @@ export default function Journey({ student, agent, refreshKey }) {
   const [cur, setCur] = useState([])
   const [level, setLevel] = useState({ concept: 'm-pct', grade: 5, card: null })
   const [check, setCheck] = useState(null)
+  // the voice started a check test ("diagnostic test", "mock exam" without a course): show it here
+  useEffect(() => { if (focus?.data?.recovery_check?.items) setCheck({ ...focus.data.recovery_check, answers: {}, results: {} }) }, [focus?.n])  // eslint-disable-line react-hooks/exhaustive-deps
   const [style, setStyle] = useState(null)
   const sid = student.id
   useEffect(() => { api.get(`/api/core/students/${sid}/style`).then(setStyle).catch(() => {}) }, [sid, refreshKey])
   const chooseStyle = async (mode) => setStyle(await api.post(`/api/core/students/${sid}/style`, { mode }))
   const speak = (t) => agent?.speak?.({ say: t, lang: student.language === 'en' ? 'en' : 'hinglish' })
+  const [loadErr, setLoadErr] = useState('')
   const load = useCallback(() => {
-    api.get(`/api/core/students/${sid}/state`).then(setSt)
-    api.get(`/api/core/students/${sid}/journey`).then(setJ)
-    api.get(`/api/core/students/${sid}/ledger`).then(setLed)
-    api.get(`/api/core/students/${sid}/revision`).then(setRev)
-    api.get(`/api/core/students/${sid}/catch-up`).then(setCu)
-    api.get(`/api/core/students/${sid}/remedial`).then(setRem)
-    api.get(`/api/core/students/${sid}/weekly`).then(setWk)
-    api.get('/api/guru/curriculum').then((c) => setCur(c.concepts))
+    setLoadErr('')
+    const fail = (e) => setLoadErr(e.message)          // was: any failed request left "Loading…" on screen forever
+    api.get(`/api/core/students/${sid}/state`).then(setSt).catch(fail)
+    api.get(`/api/core/students/${sid}/journey`).then(setJ).catch(fail)
+    api.get(`/api/core/students/${sid}/ledger`).then(setLed).catch(() => {})
+    api.get(`/api/core/students/${sid}/revision`).then(setRev).catch(() => {})
+    api.get(`/api/core/students/${sid}/catch-up`).then(setCu).catch(() => {})
+    api.get(`/api/core/students/${sid}/remedial`).then(setRem).catch(() => {})
+    api.get(`/api/core/students/${sid}/weekly`).then(setWk).catch(() => {})
+    api.get('/api/guru/curriculum').then((c) => setCur(c.concepts)).catch(() => {})
   }, [sid])
   useEffect(() => { load() }, [load, refreshKey])
   useEffect(() => { if (j?.new_milestones?.length) { speak(`Well done! ${j.new_milestones[0].text}.`); api.get(`/api/core/students/${sid}/journey?seen=true`) } }, [j?.new_milestones?.length])  // eslint-disable-line react-hooks/exhaustive-deps
@@ -81,6 +87,8 @@ export default function Journey({ student, agent, refreshKey }) {
     { id: 'mixed_start', label: 'Start mixed revision practice', keywords: ['mixed', 'revision', 'practice', 'revise'], run: () => document.querySelector('#j-mixed button')?.click() },
     { id: 'recovery_start', label: 'Take the recovery check', keywords: ['recovery', 'check', 'catch', 'test'], run: startCheck },
   ]), [agent, sid])  // eslint-disable-line react-hooks/exhaustive-deps
+  const retry = () => load()
+  if (loadErr && (!st || !j)) return <div className="page"><p className="note bad" role="alert">Could not load this page: {loadErr}</p><button className="ghost" onClick={retry}>Try again</button></div>
   if (!st || !j) return <p className="muted page">Loading…</p>
   const g = st.gaps
   return (
@@ -135,7 +143,7 @@ export default function Journey({ student, agent, refreshKey }) {
           {rev.length === 0 && <p className="muted small">Learn a topic first; revision is scheduled from then.</p>}
           {rev.slice(0, 6).map((r) => <p key={r.concept_id} className="small"><b>{r.due_in_days <= 0 ? 'Now' : r.due_date}</b> · {r.name}: {r.activity} <span className="muted">(recall {pct(r.recall)})</span></p>)}
           <h4>Mixed practice</h4>
-          <div id="j-mixed"><Mixed sid={sid} speak={speak} /></div>
+          <div id="j-mixed"><Mixed sid={sid} speak={speak} initial={focus?.data?.mixed} /></div>
           {cu?.absent_days?.length > 0 && (<><h4>Catch up after absence</h4><p className="small">{cu.summary}</p>
             {cu.plan.map((p) => <p key={p.concept_id} className="small">{p.status === 'ok' ? '✓' : '→'} {p.name} <span className="muted">· {p.why}</span></p>)}</>)}
         </div>

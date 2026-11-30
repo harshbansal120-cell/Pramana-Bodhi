@@ -1,3 +1,4 @@
+import { authHeaders, withSession } from '../api.js'
 // Gnani streaming, through Pramana's server (the key stays there):
 //  * streamTTS: Timbre audio arrives as raw 16-bit PCM chunks and starts playing with the first one;
 //  * openSTT:   a WebSocket that takes 16 kHz PCM while the student speaks and returns one transcript per segment.
@@ -8,7 +9,7 @@
  * streaming is unavailable, so the caller can fall back.
  */
 export async function streamTTS(body, { onFirstAudio } = {}) {
-  const res = await fetch('/api/voice/tts/stream', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+  const res = await fetch('/api/voice/tts/stream', { method: 'POST', headers: authHeaders({ 'Content-Type': 'application/json' }), body: JSON.stringify(body) })
   if (!res.ok || !res.body) throw new Error(`stream ${res.status}`)
   const rate = +(res.headers.get('X-Sample-Rate') || 24000)
   const ctx = new (window.AudioContext || window.webkitAudioContext)()
@@ -81,7 +82,7 @@ export function openSTT({ role, userId, languages, previousText, onTranscript, o
   return new Promise((resolve, reject) => {
     const proto = location.protocol === 'https:' ? 'wss' : 'ws'
     const qs = new URLSearchParams({ role, user_id: userId || '', languages: languages || 'hi-IN,en-IN', previous_text: (previousText || '').slice(-300) })
-    const ws = new WebSocket(`${proto}://${location.host}/api/voice/stt/stream?${qs}`)
+    const ws = new WebSocket(withSession(`${proto}://${location.host}/api/voice/stt/stream?${qs}`))
     ws.binaryType = 'arraybuffer'
     let opened = false
     let pending = new Int16Array(0)

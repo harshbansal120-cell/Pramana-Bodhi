@@ -597,6 +597,18 @@ class Lesson:
 
     def _simpler(self) -> dict:
         concept = self.s["concept"]
+        asked = self.s.setdefault("simpler_n", {})
+        n = asked.get(concept, 0)
+        asked[concept] = n + 1
+        if n >= 1:
+            # the easier version of the same explanation did not help: change the teaching approach (picture, then a
+            # worked example with guided practice, then a hands-on experiment) instead of repeating the same words
+            chain = self.s.setdefault("explain_chain", {})
+            chain[concept] = max(chain.get(concept, 0), 1)       # the analogy was already used by the first "simpler"
+            out = self.explain()
+            lead = "Chalo, is baar alag tarike se samajhte hain. " if self.lang != "en" else "Let's try a different way this time. "
+            out["say"] = lead + out["say"]
+            return out
         card = self._card(concept)
         pr = self._new_problem(concept, 1)
         analogy = contexts.analogy(concept, self.s.get("context", "neutral"), self.lang) or ""

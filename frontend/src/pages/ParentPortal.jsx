@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react'
-import { api, masteryColor, pct } from '../api.js'
+import { api, masteryColor, pct, useAction } from '../api.js'
 
 // The Parent Learning & Engagement Portal: Understand (overview, journey, attendance & homework, achievements),
 // Participate (teacher communication), Support (home learning, weekly briefing). Voice-first: every section has a
@@ -50,12 +50,13 @@ export function LinkChild({ user, onLinked, agent }) {
   const [code, setCode] = useState('')
   const [res, setRes] = useState(null)
   const [status, setStatus] = useState(null)
+  const act = useAction()
   useEffect(() => { api.get(`/api/family/${user.id}/status`).then(setStatus).catch(() => {}) }, [user.id, res])
-  const submit = async () => {
+  const submit = () => act.run('link', async () => {
     const r = await api.post(`/api/family/${user.id}/link`, { child_name: name, code })
     setRes(r)
     if (r.status === 'linked') onLinked?.(r.student)
-  }
+  })
   const intro = "Let's start by linking your child. Type or say your child's name and the 4-digit school code from the class teacher. Without a code, the teacher approves the link first."
   return (
     <div className="page parent-portal">
@@ -66,8 +67,9 @@ export function LinkChild({ user, onLinked, agent }) {
         <div className="row wrap">
           <label>Child's name<input value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Aarav" /></label>
           <label>School code (optional)<input value={code} inputMode="numeric" maxLength={4} onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))} placeholder="4 digits" /></label>
-          <button disabled={!name.trim() && code.length !== 4} onClick={submit}>Link my child</button>
+          <button disabled={(!name.trim() && code.length !== 4) || act.busy === 'link'} onClick={submit}>{act.busy === 'link' ? 'Linking…' : 'Link my child'}</button>
         </div>
+        {act.error && <p className="note bad small" role="alert">{act.error}</p>}
         {res && <p className={`note ${res.ok ? 'info' : 'bad'} small`}>{res.status === 'linked' ? `${res.student.name} is linked. Opening the overview…` : res.message}</p>}
         {status?.requests?.filter((r) => r.status === 'pending').map((r) => <p key={r.id} className="small muted">⏳ Waiting for the teacher to approve: {r.child_name}</p>)}
       </div>
@@ -256,7 +258,8 @@ export function Communication({ user, childId, agent, refreshKey }) {
   const [d, err] = useChild(user, childId, 'communication', `${refreshKey}:${k}`)
   const [text, setText] = useState('')
   const [kind, setKind] = useState('')
-  const send = async () => { await api.post(`/api/family/${user.id}/child/${childId}/message`, { text, kind: kind || null }); setText(''); setKind(''); setK((x) => x + 1) }
+  const act = useAction()       // a message is outward-facing: never sent twice, failures shown
+  const send = () => act.run('send', async () => { await api.post(`/api/family/${user.id}/child/${childId}/message`, { text, kind: kind || null }); setText(''); setKind(''); setK((x) => x + 1) })
   if (err) return <div className="page"><p className="note bad">{err}</p></div>
   if (!d) return <p className="muted page">Loading…</p>
   return (
@@ -268,7 +271,8 @@ export function Communication({ user, childId, agent, refreshKey }) {
           <div className="row wrap">{[['', 'Message'], ['question', 'Ask about performance'], ['concern', 'Raise a concern'], ['absence', 'Absence note'], ['meeting', 'Request a meeting']].map(([v, l]) => (
             <button key={l} className={`chip ${kind === v ? 'on' : ''}`} onClick={() => setKind(v)}>{l}</button>))}</div>
           <textarea rows={3} value={text} onChange={(e) => setText(e.target.value)} placeholder={kind === 'meeting' ? 'When can you come, and what would you like to discuss?' : 'Write to the teacher…'} />
-          <button disabled={!text.trim()} onClick={send}>Send to the teacher</button>
+          <button disabled={!text.trim() || act.busy === 'send'} onClick={send}>{act.busy === 'send' ? 'Sending…' : 'Send to the teacher'}</button>
+          {act.error && <p className="note bad small" role="alert">{act.error}</p>}
           <small className="muted">By voice, Guru reads your message back and sends it only after you say yes.</small>
         </div>
         <div className="card">
@@ -362,7 +366,8 @@ function ParentPhone({ agent, user }) {
 export function ParentSettings({ user, kids, agent, onEditProfile, onLinked }) {
   const [phone, setPhone] = useState('')
   const [saved, setSaved] = useState(false)
-  const save = async () => { await api.post(`/api/family/${user.id}/phone`, { phone }); setSaved(true) }
+  const act = useAction()
+  const save = () => act.run('phone', async () => { await api.post(`/api/family/${user.id}/phone`, { phone }); setSaved(true) })
   return (
     <div className="page parent-portal">
       <Head title="Profile & settings" agent={agent} user={user} />
@@ -379,6 +384,7 @@ export function ParentSettings({ user, kids, agent, onEditProfile, onLinked }) {
           <div className="row"><input value={phone} inputMode="tel" onChange={(e) => { setPhone(e.target.value); setSaved(false) }} placeholder="10-digit mobile number" />
             <button disabled={phone.replace(/\D/g, '').length < 10} onClick={save}>Save</button></div>
           {saved && <p className="note info small">Saved.</p>}
+          {act.error && <p className="note bad small" role="alert">{act.error}</p>}
           <p className="small muted">SMS / WhatsApp notifications will need your consent and are planned for later.</p>
         </div>
       </div>
@@ -392,13 +398,15 @@ function LinkMore({ user, onLinked }) {
   const [name, setName] = useState('')
   const [code, setCode] = useState('')
   const [res, setRes] = useState(null)
-  const go = async () => { const r = await api.post(`/api/family/${user.id}/link`, { child_name: name, code }); setRes(r); if (r.status === 'linked') onLinked?.(r.student) }
+  const act = useAction()
+  const go = () => act.run('link', async () => { const r = await api.post(`/api/family/${user.id}/link`, { child_name: name, code }); setRes(r); if (r.status === 'linked') onLinked?.(r.student) })
   return (
     <div className="card">
       <h3>Link another child</h3>
       <div className="row wrap"><input value={name} onChange={(e) => setName(e.target.value)} placeholder="Child's name" />
         <input value={code} maxLength={4} inputMode="numeric" onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))} placeholder="School code" />
-        <button disabled={!name.trim() && code.length !== 4} onClick={go}>Link</button></div>
+        <button disabled={(!name.trim() && code.length !== 4) || act.busy === 'link'} onClick={go}>Link</button></div>
+      {act.error && <p className="note bad small" role="alert">{act.error}</p>}
       {res && <p className={`note ${res.ok ? 'info' : 'bad'} small`}>{res.status === 'linked' ? `${res.student.name} linked.` : res.message}</p>}
     </div>
   )

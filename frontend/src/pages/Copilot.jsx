@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react'
-import { api, pct } from '../api.js'
+import { api, useAction, pct } from '../api.js'
 import Visual from '../Visuals.jsx'
 
 // Teacher Copilot: recommendations (not just charts), participation, teaching effectiveness, a lesson planner that uses
@@ -47,32 +47,43 @@ export default function Copilot({ user, agent, focus, refreshKey }) {
   const [pairs, setPairs] = useState(null)
   const [cal, setCal] = useState([])
   const [msg, setMsg] = useState('')
+  const act = useAction()
   const speak = (t) => agent?.speak?.({ say: t, lang: user.language === 'en' ? 'en' : 'hinglish' })
   useEffect(() => {
     api.get(`/api/school/classes?teacher_id=${user.id}`).then((r) => { setClasses(r); if (r[0]) setCid(r[0].id) })
     api.get('/api/guru/curriculum').then((c) => setConcepts(c.concepts.filter((x) => x.id !== 'm-arith')))
     api.get('/api/core/calibration').then(setCal).catch(() => {})
   }, [user.id])
-  const load = useCallback(() => { if (cid) api.get(`/api/core/classes/${cid}/copilot`).then(setCp) }, [cid])
+  const load = useCallback(() => { if (cid) api.get(`/api/core/classes/${cid}/copilot`).then(setCp).catch((e) => act.setError(e.message)) }, [cid])  // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { load() }, [load, refreshKey])
   useEffect(() => {
     if (focus?.data?.lesson_plan) setPlan(focus.data.lesson_plan)
     if (focus?.data?.pairs) setPairs(focus.data.pairs)
   }, [focus])
-  const makePlan = async () => setPlan(await api.post('/api/core/lesson-plan', { ...form, minutes: +form.minutes, class_id: cid || null }))
-  const loadDrafts = async () => setDrafts(await api.get(`/api/core/classes/${cid}/parent-drafts`))
-  const sendDrafts = async () => { const r = await api.post('/api/core/parent-drafts/send', { drafts: drafts.filter((d) => d.can_send && !d.skip), teacher_id: user.id }); setMsg(`Sent to ${r.sent} parents.`); setDrafts(null) }
-  const makeRevision = async () => setRevDraft(await api.post(`/api/core/classes/${cid}/revision-drafts?teacher_id=${user.id}`))
-  const publishRevision = async () => { await api.post(`/api/school/assignments/${revDraft.assignment.id}/publish`); setMsg('Revision published.'); setRevDraft(null) }
-  const loadLadder = async () => setLadder(await api.get(`/api/core/questions/${qconcept}`))
-  const loadMaterials = async () => setMat(await api.get(`/api/core/materials/${qconcept}`))
-  const loadPairs = async () => setPairs(await api.get(`/api/core/classes/${cid}/pairs/${qconcept}`))
+  // the concept is passed in, never read from a closure scheduled before setForm took effect (that planned the old concept)
+  const makePlan = (concept) => act.run('plan', async () => {
+    const f = { ...form, ...(concept ? { concept } : {}) }
+    if (concept) setForm(f)
+    setPlan(await api.post('/api/core/lesson-plan', { ...f, minutes: +f.minutes, class_id: cid || null }))
+  })
+  const loadDrafts = () => act.run('drafts', async () => setDrafts(await api.get(`/api/core/classes/${cid}/parent-drafts`)))
+  const sendDrafts = () => act.run('send', async () => {
+    const r = await api.post('/api/core/parent-drafts/send', { drafts: drafts.filter((d) => d.can_send && !d.skip), teacher_id: user.id })
+    setMsg(`Sent to ${r.sent} parents.`); setDrafts(null); load()
+  })
+  const makeRevision = () => act.run('revision', async () => setRevDraft(await api.post(`/api/core/classes/${cid}/revision-drafts?teacher_id=${user.id}`)))
+  const publishRevision = () => act.run('publish', async () => {
+    await api.post(`/api/school/assignments/${revDraft.assignment.id}/publish`); setMsg('Revision published.'); setRevDraft(null); load()
+  })
+  const loadLadder = (c) => act.run('ladder', async () => setLadder(await api.get(`/api/core/questions/${c || qconcept}`)))
+  const loadMaterials = (c) => act.run('materials', async () => { if (c) setQconcept(c); setMat(await api.get(`/api/core/materials/${c || qconcept}`)) })
+  const loadPairs = () => act.run('pairs', async () => setPairs(await api.get(`/api/core/classes/${cid}/pairs/${qconcept}`)))
   useEffect(() => agent?.registerActions?.([
-    { id: 'cp_lesson_plan', label: 'Make a lesson plan', keywords: ['lesson', 'plan'], run: (a) => { const k = concepts.find((x) => (a || '').toLowerCase().includes(x.name.toLowerCase().split(' ')[0])); if (k) setForm((f) => ({ ...f, concept: k.id })); setTimeout(makePlan, 50) } },
+    { id: 'cp_lesson_plan', label: 'Make a lesson plan', keywords: ['lesson', 'plan'], run: (a) => { const k = concepts.find((x) => (a || '').toLowerCase().includes(x.name.toLowerCase().split(' ')[0])); makePlan(k?.id) } },
     { id: 'cp_parent_drafts', label: 'Draft progress updates for parents', keywords: ['parent', 'updates', 'drafts', 'messages'], run: loadDrafts },
     { id: 'cp_revision', label: 'Draft revision homework for fading topics', keywords: ['revision', 'homework', 'fading', 'draft'], run: makeRevision },
-    { id: 'cp_questions', label: 'Show the question ladder for a concept', keywords: ['questions', 'bloom', 'ladder', 'bank'], run: loadLadder },
-    { id: 'cp_materials', label: 'Generate chapter learning materials', keywords: ['materials', 'notes', 'flashcards', 'worksheet', 'revision', 'sheet'], run: loadMaterials },
+    { id: 'cp_questions', label: 'Show the question ladder for a concept', keywords: ['questions', 'bloom', 'ladder', 'bank'], run: () => loadLadder() },
+    { id: 'cp_materials', label: 'Generate chapter learning materials', keywords: ['materials', 'notes', 'flashcards', 'worksheet', 'revision', 'sheet'], run: () => loadMaterials() },
     { id: 'cp_pairs', label: 'Pair students for peer learning', keywords: ['pair', 'pairs', 'peer', 'groups'], run: loadPairs },
   ]), [agent, cid, concepts, form, qconcept, drafts, revDraft])  // eslint-disable-line react-hooks/exhaustive-deps
   return (
@@ -81,6 +92,7 @@ export default function Copilot({ user, agent, focus, refreshKey }) {
       <p className="lead">Recommendations from your class's evidence, a lesson planner, reports and drafts. Nothing is sent or published until you confirm.
         Ask by voice: “kal ke liye fractions ka 40 minute ka lesson plan banao”, “weekly report”, “are students actually learning?”</p>
       {msg && <p className="note info">{msg}</p>}
+      {act.error && <p className="note bad" role="alert">{act.error}</p>}
       <div className="row"><select value={cid} onChange={(e) => setCid(e.target.value)}>{classes.length === 0 && <option value="">No classes yet</option>}{classes.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></div>
 
       {cp && (
@@ -90,7 +102,7 @@ export default function Copilot({ user, agent, focus, refreshKey }) {
             {cp.recommendations.length === 0 && <p className="muted">Nothing stands out; the class is on track.</p>}
             {cp.recommendations.map((r, i) => (
               <div key={i} className="t-iv"><p><b>{r.text}</b></p><small className="muted">{(r.students || []).slice(0, 10).join(', ')}</small>
-                <div className="row">{r.actions?.map((a, k) => <button key={k} className="ghost small" onClick={() => { setForm((f) => ({ ...f, concept: a.concept_id })); if (a.kind === 'lesson_plan') setTimeout(makePlan, 50) }}>
+                <div className="row">{r.actions?.map((a, k) => <button key={k} className="ghost small" disabled={!!act.busy} onClick={() => (a.kind === 'lesson_plan' ? makePlan(a.concept_id) : loadMaterials(a.concept_id))}>
                   {a.kind === 'lesson_plan' ? 'Plan a re-teach' : 'Support worksheet'}</button>)}</div></div>
             ))}
           </div>
@@ -125,22 +137,23 @@ export default function Copilot({ user, agent, focus, refreshKey }) {
             {['blackboard', 'projector', 'tablets', 'phone'].map((r) => (
               <label key={r} className="check-row"><input type="checkbox" checked={form.resources.includes(r)} onChange={(e) => setForm({ ...form, resources: e.target.checked ? [...form.resources, r] : form.resources.filter((x) => x !== r) })} /><small>{r}</small></label>
             ))}
-            <button onClick={makePlan}>Plan the lesson</button>
+            <button onClick={() => makePlan()} disabled={act.busy === 'plan'}>{act.busy === 'plan' ? 'Planning…' : 'Plan the lesson'}</button>
           </div>
           {plan && <Plan plan={plan} speak={speak} />}
         </div>
         <div className="card">
           <h3>Drafts for your review</h3>
-          <div className="row"><button className="ghost" onClick={loadDrafts} disabled={!cid}>Parent updates</button><button className="ghost" onClick={makeRevision} disabled={!cid}>Revision homework</button></div>
-          {drafts && (<>
+          <div className="row"><button className="ghost" onClick={loadDrafts} disabled={!cid || act.busy === 'drafts'}>Parent updates</button><button className="ghost" onClick={makeRevision} disabled={!cid || act.busy === 'revision'}>Revision homework</button></div>
+          {drafts && drafts.length === 0 && <p className="muted small">No students in this class yet, so there is nothing to send.</p>}
+          {drafts && drafts.length > 0 && (<>
             {drafts.map((d, i) => (
               <div key={d.student_id} className="hw-row"><b>{d.name}</b> {!d.can_send && <small className="muted">(no parent linked)</small>}
                 <textarea rows={2} value={d.text} onChange={(e) => setDrafts(drafts.map((x, k) => (k === i ? { ...x, text: e.target.value } : x)))} />
                 <label className="check-row"><input type="checkbox" checked={!d.skip} onChange={(e) => setDrafts(drafts.map((x, k) => (k === i ? { ...x, skip: !e.target.checked } : x)))} /><small>send</small></label></div>
             ))}
-            <button onClick={sendDrafts}>Send the checked updates</button>
+            <button onClick={sendDrafts} disabled={act.busy === 'send' || !drafts.some((d) => d.can_send && !d.skip)}>{act.busy === 'send' ? 'Sending…' : 'Send the checked updates'}</button>
           </>)}
-          {revDraft && (<p className="small">{revDraft.message} {revDraft.assignment && <><b>{revDraft.assignment.title}</b> ({revDraft.assignment.items} questions) <button className="small" onClick={publishRevision}>Publish</button></>}</p>)}
+          {revDraft && (<p className="small">{revDraft.message} {revDraft.assignment && <><b>{revDraft.assignment.title}</b> ({revDraft.assignment.items} questions) <button className="small" onClick={publishRevision} disabled={act.busy === 'publish'}>{act.busy === 'publish' ? 'Publishing…' : 'Publish'}</button></>}</p>)}
         </div>
       </div>
 
@@ -148,9 +161,9 @@ export default function Copilot({ user, agent, focus, refreshKey }) {
         <h3>Questions, materials and peer learning</h3>
         <div className="row wrap">
           <select value={qconcept} onChange={(e) => setQconcept(e.target.value)}>{concepts.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select>
-          <button className="ghost" onClick={loadLadder}>Question ladder (Bloom)</button>
-          <button className="ghost" onClick={loadMaterials}>Chapter materials</button>
-          <button className="ghost" onClick={loadPairs} disabled={!cid}>Peer pairs</button>
+          <button className="ghost" onClick={() => loadLadder()} disabled={act.busy === 'ladder'}>Question ladder (Bloom)</button>
+          <button className="ghost" onClick={() => loadMaterials()} disabled={act.busy === 'materials'}>Chapter materials</button>
+          <button className="ghost" onClick={loadPairs} disabled={!cid || act.busy === 'pairs'}>Peer pairs</button>
         </div>
         {ladder && (
           <table className="table"><thead><tr><th>Level</th><th>Question</th><th>Expected</th><th>Common wrong answers</th><th>QA</th></tr></thead>

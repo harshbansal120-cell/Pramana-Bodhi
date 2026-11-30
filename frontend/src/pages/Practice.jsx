@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react'
+import React, { useRef, useEffect, useMemo, useState } from 'react'
 import { api, masteryColor, pct } from '../api.js'
 
 const MODES = {
@@ -17,6 +17,7 @@ function Builder({ student, intent, onStart }) {
   const [mode, setMode] = useState(intent?.mode || 'quiz')
   const [picked, setPicked] = useState(new Set(intent?.concept_ids || []))
   const [n, setN] = useState(intent?.mode === 'diagnostic' ? 8 : 6)
+  const autoRef = useRef(false)
   const [types, setTypes] = useState(new Set(['mcq', 'numeric', 'short']))
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -44,6 +45,8 @@ function Builder({ student, intent, onStart }) {
       onStart(a)
     } catch (e) { setError(e.message); setBusy(false) }
   }
+  useEffect(() => { if (intent?.autostart && !autoRef.current) { autoRef.current = true; start() } }, [intent])  // eslint-disable-line react-hooks/exhaustive-deps
+
 
   if (!graph) return <p className="muted">Loading…</p>
   if (graph.nodes.length === 0) {

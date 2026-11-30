@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { api } from '../api.js'
+import { api, authHeaders } from '../api.js'
 import { createRecorder } from './recorder.js'
 import { openLive } from './geminiLive.js'
 import { openSTT, streamTTS } from './gnaniStream.js'
@@ -27,7 +27,7 @@ const sttLanguages = (code) => (!code || code === 'en' ? 'en-IN,hi-IN' : `${BCP[
 // Latency is reported to the server (/api/voice/metrics, shown in Evaluation) against the product targets.
 function metric(provider, kind, ms) {
   if (!(ms >= 0) || ms > 60000) return
-  fetch('/api/voice/metrics', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ provider, kind, ms: Math.round(ms) }) }).catch(() => {})
+  fetch('/api/voice/metrics', { method: 'POST', headers: authHeaders({ 'Content-Type': 'application/json' }), body: JSON.stringify({ provider, kind, ms: Math.round(ms) }) }).catch(() => {})
 }
 
 const spokenRef0 = { chars: 0 }     // browser speech: characters spoken so far (from boundary events)
@@ -99,6 +99,12 @@ export function useVoiceAgent({ role, user, view, childId, onNavigate, onData, i
   const setCapture = (c) => { captureRef.current = c || null; setCaptureState(c || null) }
 
   useEffect(() => { api.get('/api/agent/status').then(setStatus).catch(() => setStatus({ brain: {}, gnani: {} })) }, [])
+  // a page dictating into a text box (Tutor, Mind Lab narration) takes the microphone: stop the hands-free session first
+  useEffect(() => {
+    const onClaim = () => { if (liveRef.current) stopAll() }
+    window.addEventListener('pramana:mic-claim', onClaim)
+    return () => window.removeEventListener('pramana:mic-claim', onClaim)
+  }, [])  // eslint-disable-line react-hooks/exhaustive-deps
   const [brainHealth, setBrainHealth] = useState(null)   // is speech understood by the AI model or by basic rules?
   useEffect(() => { api.get('/api/agent/brain-health').then(setBrainHealth).catch(() => setBrainHealth(null)) }, [])
 
@@ -202,7 +208,7 @@ export function useVoiceAgent({ role, user, view, childId, onNavigate, onData, i
     if (gnaniRef.current) {
       try {
         const r = await fetch('/api/voice/tts', {
-          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          method: 'POST', headers: authHeaders({ 'Content-Type': 'application/json' }),
           body: JSON.stringify({ text: res.speak || res.say, lang: res.lang, style: res.tts_style, persona_id: res.persona_id || null, speed: sp }),
         })
         if (!r.ok) throw new Error(await r.text())
@@ -241,6 +247,7 @@ export function useVoiceAgent({ role, user, view, childId, onNavigate, onData, i
       setSpeechLangState(res.lang)
       if (BCP[res.lang] !== c.browserLang) { c.browserLang = BCP[res.lang]; setBrowserLang(BCP[res.lang]) }
     }
+    if (res.data?.accessibility?.read_aloud) { setVoiceOut(true); c.voiceOut = true }   // "mujhe padhna nahi aata": everything is spoken
     if (res.ui_action) runAction(res.ui_action)
     lastSayRef.current = res.say
     setTurns((t) => [...t, { who: 'agent', text: res.say, res }])

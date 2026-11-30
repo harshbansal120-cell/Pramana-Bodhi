@@ -26,7 +26,14 @@ function Homework({ student, id, onBack, speakText, register }) {
   useEffect(() => { load() }, [load])
   const done = d && ['graded', 'needs_review', 'submitted'].includes(d.status)
   const save = (i, v) => { setAnswers({ ...answers, [i]: v }); if (!done) api.post(`/api/school/assignments/${id}/answer`, { student_id: student.id, idx: i, response: v }).catch(() => {}) }
-  const submit = async () => { setBusy(true); await api.post(`/api/school/assignments/${id}/submit`, { student_id: student.id, answers }); await load(); setBusy(false) }
+  const [err, setErr] = useState('')
+  const submit = async () => {
+    if (busy) return                          // a second tap while submitting never submits twice
+    setBusy(true); setErr('')
+    try { await api.post(`/api/school/assignments/${id}/submit`, { student_id: student.id, answers }); await load() }
+    catch (e) { setErr(`Could not submit: ${e.message}. Your answers are kept; try again.`) }
+    finally { setBusy(false) }
+  }
   const why = async (i, option = null) => {
     const r = await api.get(`/api/school/assignments/${id}/explain/${student.id}/${i}${option != null ? `?option=${option}` : ''}`)
     setExtra((x) => ({ ...x, [i]: { ...x[i], why: r.say } })); return r.say
@@ -87,6 +94,7 @@ function Homework({ student, id, onBack, speakText, register }) {
         })}
       </ol>
       {!done && <button onClick={submit} disabled={busy}>{busy ? 'Checking…' : 'Submit'}</button>}
+      {err && <p className="note bad small" role="alert">{err}</p>}
     </div>
   )
 }
@@ -135,12 +143,15 @@ export default function Today({ student, agent, setPage, refreshKey, focus }) {
   const [d, setD] = useState(null)
   const [open, setOpen] = useState(null)        // {kind:'homework'|'content', id}
   const handler = useRef(null)
-  const load = useCallback(() => api.get(`/api/school/students/${student.id}/today`).then(setD), [student.id])
+  const [loadErr, setLoadErr] = useState('')
+  const load = useCallback(() => api.get(`/api/school/students/${student.id}/today`).then((r) => { setD(r); setLoadErr('') }).catch((e) => setLoadErr(e.message)), [student.id])
+  const retry = () => { setLoadErr(''); load() }
   useEffect(() => { load() }, [load, refreshKey])
   useEffect(() => { if (focus?.assignment) setOpen({ kind: 'homework', id: focus.assignment }); if (focus?.content) setOpen({ kind: 'content', id: focus.content }) }, [focus])
   useEffect(() => { agent?.setLocalHandler?.((text) => handler.current?.(text) || null); return () => agent?.setLocalHandler?.(null) }, [agent])
   const register = (fn) => { handler.current = fn; return () => { if (handler.current === fn) handler.current = null } }
   const speakText = (text) => agent?.speak?.({ say: text, lang: student.language === 'en' ? 'en' : 'hinglish' })
+  if (loadErr && !d) return <div className="page"><p className="note bad" role="alert">Could not load this page: {loadErr}</p><button className="ghost" onClick={retry}>Try again</button></div>
   if (!d) return <p className="muted page">Loading…</p>
   if (open?.kind === 'homework') return <div className="page"><Homework student={student} id={open.id} onBack={() => { setOpen(null); load() }} speakText={speakText} register={register} /></div>
   if (open?.kind === 'content') return <div className="page"><Reader student={student} id={open.id} onBack={() => setOpen(null)} speakText={speakText} register={register} /></div>

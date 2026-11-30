@@ -57,7 +57,7 @@ class _Anthropic:
         import anthropic
 
         self._sdk = anthropic
-        self.client = anthropic.Anthropic()
+        self.client = anthropic.Anthropic(timeout=config.LLM_TIMEOUT_S, max_retries=2)   # never hang a voice turn
         self.model = model
 
     def json(self, system: str, user: str, schema: dict, images: list[Path], max_tokens: int) -> dict:
@@ -93,7 +93,10 @@ class _Google:
         from google import genai
         from google.genai import types
 
-        self.client = genai.Client()
+        try:                                       # milliseconds; the SDK default has no overall cap
+            self.client = genai.Client(http_options=types.HttpOptions(timeout=int(config.LLM_TIMEOUT_S * 1000)))
+        except Exception:                          # older SDKs without HttpOptions
+            self.client = genai.Client()
         self.types = types
         self.model = model
 
@@ -149,7 +152,8 @@ class _Gnani:
         if r.status_code in (401, 403):
             raise LLMUnavailable(f"Gnani Evon rejected the key ({r.status_code}); Evon needs early access.")
         if r.status_code >= 400:
-            raise LLMError(f"Gnani Evon error {r.status_code}: {r.text[:200]}")
+            from .voice.gnani import upstream_error
+            raise LLMError(upstream_error("Gnani Evon", r.status_code, r.text))
         return r.json()["choices"][0]["message"]["content"] or ""
 
     def json(self, system: str, user: str, schema: dict, images: list[Path], max_tokens: int) -> dict:

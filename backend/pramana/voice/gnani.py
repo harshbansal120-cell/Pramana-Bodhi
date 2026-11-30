@@ -34,8 +34,24 @@ log = logging.getLogger("pramana.voice")
 _client = httpx.Client(timeout=20.0, limits=httpx.Limits(max_keepalive_connections=8, keepalive_expiry=120))
 
 
+_RETRYABLE = (httpx.ReadError, httpx.WriteError, httpx.RemoteProtocolError, httpx.ConnectError)
+
+
 def _post(url: str, **kw) -> httpx.Response:
-    return _client.post(url, **kw)
+    """One Gnani request, retried once after a dropped connection or a 429. Seen live: Gnani sometimes resets the
+    connection ("forcibly closed by the remote host") or rate-limits a burst; one quick retry keeps the spoken reply."""
+    try:
+        r = _client.post(url, **kw)
+    except _RETRYABLE as e:
+        log.warning("gnani: %s on %s; retrying once", type(e).__name__, url.rsplit("/", 2)[-2:])
+        time.sleep(0.4)
+        return _client.post(url, **kw)
+    if r.status_code == 429:
+        wait = min(2.0, float(r.headers.get("retry-after", "1") or 1))
+        log.warning("gnani: 429 rate limited; retrying once after %.1fs", wait)
+        time.sleep(wait)
+        return _client.post(url, **kw)
+    return r
 
 TTS_LANG = {"en": "en-IN", "hinglish": "hi-en", "hi": "hi-IN", "mr": "mr-IN", "bn": "bn-IN", "ta": "ta-IN", "te": "te-IN",
             "kn": "kn-IN", "ml": "ml-IN", "gu": "gu-IN", "pa": "pa-IN"}       # Timbre v3.0 languages; anything else -> "auto"

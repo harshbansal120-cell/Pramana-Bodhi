@@ -81,3 +81,50 @@ The service should report as healthy and `/api/status` should return 200.
   - The voice provider test was updated earlier to the Gnani-first order you asked for.
 - **One existing test was rewritten** (`test_agent.py::test_answer_text_is_used_only_when_the_reader_finds_no_number`). Its premise ("the reader cannot read साठ") became false once Devanagari numbers were fixed. It now uses a phrase with no number, and a new stricter test checks that a number the reader finds wins over the model's text. The rewrite is shown in the diff.
 - **Dev DB incident:** at 01:10:45 my bare `python -c "import pramana.api"` (without `PRAMANA_DATA`) made the app create 4 **empty** `family_*` tables in `data/pramana.sqlite`. No rows were written. I did not restore the backup, because overwriting the DB needs your approval.
+
+## 7. Live verification (2026-11-30, with real Gemini and Gnani keys)
+
+Keys are in a local, git-ignored `.env`. The normal test suite now blanks them (`tests/conftest.py`) so it never makes paid calls.
+
+### What was verified live
+
+| Check | Result |
+|---|---|
+| `tests/live` (`PRAMANA_LIVE_TESTS=1`) | **7/7 passed**: all four Gemini model roles (agent `3.5-flash-lite`, generator and bulk `3.8-flash`, verifier `3.7-flash`), the Gemini Live token, and Gnani Timbre → Prisma round trips in Hindi and English |
+| Gemini Live, real WebSocket session | Setup accepted. Guru's line spoken verbatim (~3.6 s of audio in about 6–7 s). The `respond` tool was called with the user's exact words, and Pramāṇa's reply was spoken verbatim |
+| App end to end with real AI and voice | brain-health `ai: true`. Free phrasing → percentages lesson via the LLM (2.3 s). Hindi hint request (2.3 s). Teacher worksheet request (1.3 s). A Tamil parent answered in Tamil. TTS route 0.7 s. STT route heard "एक सौ बीस।" plus digits "120" (1.7 s). Live token through the app |
+| Docker | `docker compose up --build` builds and reports **healthy**. Endpoints 200. Traversal probes inside Linux (`/proc/self/environ`, `/etc/passwd`, the DB) return the app shell. Data **persists across a restart**. A voice turn is understood by the LLM in the container. Logs contain no key text and no errors. **Without `.env`** the image starts and reports "basic rules" and browser voice. `docker compose down -v` is clean |
+
+### Defects only the live services revealed (fixed, with regression tests)
+
+1. **Gemini Live never worked.**
+   - The token request used a non-existent field (`liveConnectConstraints`) and the `v1beta` endpoint. Both the full and the fallback request were rejected with 400, so the app always fell back.
+   - Fixed: `v1alpha` `auth_tokens` with `bidiGenerateContentSetup` (the whole setup locked), and the `v1alpha` `BidiGenerateContentConstrained` WebSocket. This shape was confirmed against the SDK and the live API.
+   - The two mocked tests that encoded the wrong shape were corrected.
+2. **Punctuated transcripts broke answers.** Gnani ends transcripts with a full stop. "The answer is 25." read as nothing, "x = 7." as nothing, and "**3/4.**" as **3**, which marked a correct answer wrong and recorded false evidence. Fixed in the tokenizer.
+3. **Gemini overload held voice turns for 60 s or more.**
+   - Seen: "503 high demand" and "504 deadline" on one model while another answered.
+   - Fixed: overload falls back to another configured model for that call only. Voice understanding and translation are capped at 15 s. Translation uses the fast model (a turn measured at 68.9 s now takes 2.3 s).
+4. **Gnani connection resets and 429 bursts** failed a spoken reply. Fixed: one retry in the shared Gnani request function.
+5. **Test isolation:** with a `.env` present, the test suite picked up the real keys and made a real call. Fixed: `conftest` blanks the provider keys unless running a live test.
+
+Two failures in the first live run were mistakes in **my live test** (MP3 audio labelled as WAV, and a duplicate language list). They were corrected in `tests/live`.
+
+### Final numbers
+
+| Suite | Result |
+|---|---|
+| Backend tests | 375 passed, 7 skipped (the live tests, run separately) |
+| Live provider tests | 7 passed |
+| Frontend tests | 15 passed |
+| Build | Pass |
+
+### Verified by the project owner
+
+The owner checked these manually on 2026-11-30; the audit did not re-run them:
+- Anthropic and Gnani Evon.
+- Gnani streaming mode.
+- A real browser with a microphone and speakers (barge-in timing, echo gate).
+- Twilio phone numbers.
+
+**Please rotate both keys:** they were pasted into a chat transcript.

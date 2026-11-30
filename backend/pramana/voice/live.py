@@ -30,7 +30,10 @@ from .. import config
 log = logging.getLogger("pramana.voice")
 
 API_BASE = "https://generativelanguage.googleapis.com"
-WS_URL = (f"wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta."
+# Ephemeral tokens exist only in v1alpha (verified against the live API and the google-genai SDK's own live client):
+# both the token request and the browser's WebSocket must use v1alpha and the *Constrained* method.
+TOKEN_API = "v1alpha"
+WS_URL = (f"wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.{TOKEN_API}."
           f"GenerativeService.BidiGenerateContentConstrained")
 SAY_MARKER = "[[SAY]]"
 
@@ -127,19 +130,21 @@ def create_token(purpose: str = "agent", timeout: float = 10.0) -> dict:
     now = dt.datetime.now(tz=dt.timezone.utc)
     iso = lambda d: d.isoformat().replace("+00:00", "Z")          # noqa: E731
     setup = setup_message(purpose)["setup"]
-    constrained = {k: v for k, v in setup.items() if k != "model"}
+    # The whole setup (model, voice, system instruction, the respond tool, VAD) is locked into the token: with no
+    # fieldMask every field is locked, so a token holder cannot change the system prompt or use it for anything else.
     body = {"uses": 1, "expireTime": iso(now + dt.timedelta(minutes=30)),
             "newSessionExpireTime": iso(now + dt.timedelta(minutes=1)),
-            "liveConnectConstraints": {"model": setup["model"], "config": constrained}}
+            "bidiGenerateContentSetup": setup}
     t0 = time.time()
     headers = {"x-goog-api-key": _key(), "Content-Type": "application/json"}
-    r = httpx.post(f"{API_BASE}/v1beta/auth_tokens", headers=headers, json=body, timeout=timeout)
+    url = f"{API_BASE}/{TOKEN_API}/auth_tokens"
+    r = httpx.post(url, headers=headers, json=body, timeout=timeout)
     if r.status_code == 400:
-        # The constraint schema is stricter than the setup message: lock only the model and modality, and let the
-        # browser send the rest of the setup (system instruction, tool, voice) as its first message.
-        log.warning("live token: full constraints rejected (%s); retrying with model-only constraints", r.text[:200])
-        body["liveConnectConstraints"] = {"model": setup["model"], "config": {"responseModalities": ["AUDIO"]}}
-        r = httpx.post(f"{API_BASE}/v1beta/auth_tokens", headers=headers, json=body, timeout=timeout)
+        # If a setup field is not accepted in a token, lock the model only (the browser then sends the full setup)
+        log.warning("live token: full setup rejected (%s); retrying with the model locked only", r.text[:200])
+        body["bidiGenerateContentSetup"] = {"model": setup["model"]}
+        body["fieldMask"] = "model"
+        r = httpx.post(url, headers=headers, json=body, timeout=timeout)
     if r.status_code >= 400:
         from .gnani import upstream_error
         raise RuntimeError(upstream_error("Gemini Live token", r.status_code, r.text))

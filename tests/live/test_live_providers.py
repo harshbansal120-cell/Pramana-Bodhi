@@ -51,7 +51,7 @@ def test_gemini_live_token():
 def test_gnani_timbre_then_prisma_round_trip():
     _need("GNANI_API_KEY")
     from pramana.voice import gnani
-    audio, mime = gnani.synthesize("एक सौ बीस", "hi")
+    audio, mime = gnani.synthesize("एक सौ बीस", "hi", container="wav")   # WAV, as the browser recorder sends
     assert len(audio) > 2000 and mime.startswith("audio/")
     heard = gnani.transcribe(audio, filename="t.wav", content_type="audio/wav", languages="hi-IN", dual=True)
     candidates = [heard["text"], *heard["alternatives"]]
@@ -61,6 +61,6 @@ def test_gnani_timbre_then_prisma_round_trip():
 def test_gnani_english_round_trip():
     _need("GNANI_API_KEY")
     from pramana.voice import gnani
-    audio, _ = gnani.synthesize("Three by four plus one by eight", "en")
-    heard = gnani.transcribe(audio, filename="t.wav", content_type="audio/wav", languages="en-IN", dual=True)
+    audio, _ = gnani.synthesize("Three by four plus one by eight", "en", container="wav")
+    heard = gnani.transcribe(audio, filename="t.wav", content_type="audio/wav", languages="en-IN,hi-IN", dual=True)
     assert any(read(c).numbers for c in [heard["text"], *heard["alternatives"]]), heard

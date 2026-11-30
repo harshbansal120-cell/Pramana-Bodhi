@@ -48,9 +48,12 @@ def test_token_locks_model_and_tool(keys, monkeypatch):
     monkeypatch.setattr(live.httpx, "post", post)
     tok = live.create_token("signin")
     assert tok["token"] == "auth_tokens/abc" and tok["ws_url"].endswith("BidiGenerateContentConstrained")
-    assert sent["url"].endswith("/v1beta/auth_tokens") and sent["headers"]["x-goog-api-key"] == "g-test"
+    # shape verified against the live API on 2026-11-30: v1alpha auth_tokens, the whole setup locked (no fieldMask)
+    assert sent["url"].endswith("/v1alpha/auth_tokens") and sent["headers"]["x-goog-api-key"] == "g-test"
+    assert ".v1alpha.GenerativeService.BidiGenerateContentConstrained" in tok["ws_url"]
     body = sent["body"]
-    assert body["uses"] == 1 and body["liveConnectConstraints"]["model"] == f"models/{config.GEMINI_LIVE_MODEL}"
+    assert body["uses"] == 1 and body["bidiGenerateContentSetup"]["model"] == f"models/{config.GEMINI_LIVE_MODEL}"
+    assert body["bidiGenerateContentSetup"] == tok["setup"]["setup"] and "fieldMask" not in body
     setup = tok["setup"]["setup"]
     assert setup["tools"][0]["functionDeclarations"][0]["name"] == "respond"
     assert setup["generationConfig"]["responseModalities"] == ["AUDIO"] and "inputAudioTranscription" in setup
@@ -61,11 +64,12 @@ def test_token_retries_with_model_only_constraints(keys, monkeypatch):
     calls = []
 
     def post(url, headers, json, timeout):
-        calls.append(json["liveConnectConstraints"])
+        calls.append(json)
         return _Resp(400, {"error": "bad config"}) if len(calls) == 1 else _Resp(200, {"name": "auth_tokens/xyz"})
     monkeypatch.setattr(live.httpx, "post", post)
     assert live.create_token()["token"] == "auth_tokens/xyz"
-    assert calls[1]["config"] == {"responseModalities": ["AUDIO"]}
+    # the fallback still locks the model (only the model): the browser then sends the full setup itself
+    assert calls[1]["bidiGenerateContentSetup"] == {"model": f"models/{config.GEMINI_LIVE_MODEL}"} and calls[1]["fieldMask"] == "model"
 
 
 def test_no_key_no_token(keys):
